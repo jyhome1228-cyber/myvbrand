@@ -87,13 +87,14 @@ async function renderVisitorSummary(host,target) {
     const fmt=v=>v!=null&&Number.isFinite(Number(v))?Number(v).toLocaleString('ko-KR'):'—';
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
     const daily=Array.isArray(d.days)?d.days:[];
+    const previous=new Date(Date.now()-86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
     const actual=daily.find(x=>x.date===today)||(d.today.date===today?d.today:null);
     const unit=d.metric==='daily_browser_visits'?'방문':'페이지 조회';
-    if(!host.isConnected)return;
+    if(!host.isConnected || host.dataset.live==='true')return;
     target.textContent=fmt(actual?.views);
     target.parentElement.querySelector('.label').textContent='오늘 '+unit;
     const grid=node('div',null,'visitor-mini-grid');
-    for(const [v,l] of [[d.yesterday?.views,'전일 '+unit],[d.week,'집계 주간 '+unit],[d.month,'집계 월간 '+unit]]){
+    for(const [v,l] of [[(daily.find(x=>x.date===previous)|| (d.yesterday?.date===previous?d.yesterday:null))?.views,'전일 '+unit],[d.week,'집계 주간 '+unit],[d.month,'집계 월간 '+unit]]){
       const c=node('div',null,'visitor-mini-stat');c.append(node('strong',fmt(v)),node('span',l));grid.append(c);
     }
     const list=node('div',null,'compact-list');
@@ -101,7 +102,7 @@ async function renderVisitorSummary(host,target) {
       const row=node('div',null,'compact-row');row.append(node('span',day.date),node('strong',fmt(day.views)+'건'));list.append(row);
     }
     host.replaceChildren(grid,node('p','최근 집계: '+new Date(d.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+(!actual?' · 오늘 집계 대기 중':''),'note'),list);
-  }catch(_){if(host.isConnected)host.replaceChildren(node('p','방문 데이터를 불러오지 못했습니다.','note'),button('다시 불러오기',()=>renderVisitorSummary(host,target),'button'));}
+  }catch(_){if(host.isConnected && host.dataset.live!=='true')host.replaceChildren(node('p','방문 데이터를 불러오지 못했습니다.','note'),button('다시 불러오기',()=>renderVisitorSummary(host,target),'button'));}
 }
 function renderOverview() {
   $('#pageActions').append(button('+ 뉴스 작성', () => openEditor(), 'button primary'));
@@ -123,6 +124,7 @@ function renderOverview() {
   recentInquiries.append(node('p','문의 내역 확인 중','note'));
   $('#viewContent').append(metrics);
   const visitorHost=node('div',null,'panel-body');
+  visitorHost.id='adminVisitorSummary';
   visitorHost.append(node('p','방문 집계 확인 중','note'));
   const visitorLink=node('a','전체 통계','text-button');visitorLink.href='./visitors.html';
   $('#viewContent').append(panel('방문 통계','',visitorHost,visitorLink));
