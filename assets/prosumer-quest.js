@@ -74,14 +74,15 @@
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return 0;
     const max = Number(field.dataset.max) || 100000000000;
-    return Math.min(n, max);
+    return Math.floor(Math.min(n, max));
   };
 
   function formatField(field) {
     const old = field.value || "";
     const selection = field.selectionStart == null ? old.length : field.selectionStart;
     const countBefore = old.slice(0, selection).normalize("NFKC").replace(/\D/g, "").length;
-    const digits = old.normalize("NFKC").replace(/\D/g, "");
+    const normalized = old.normalize("NFKC").trim().replace(/,/g, "");
+    const digits = /^\d+$/.test(normalized) ? normalized : /^-\d/.test(normalized) ? "0" : /^\d+\.\d*$/.test(normalized) ? normalized.split(".")[0] : "";
     const limit = Number(field.dataset.max) || 100000000000;
     const num = digits ? Math.min(Number(digits), limit) : 0;
     const next = digits ? numberFormatter.format(num) : "";
@@ -123,10 +124,12 @@
 
   function update() {
     const values = fields.map(safeNumber);
-    const rateValue = Math.max(5, Math.min(40, Number(rate?.value) || 15));
-    const direct = Math.round(values[0] * rateValue / 100);
-    const follower = Math.round(values[1] * values[2] * rateValue / 100);
-    const activity = bonus?.checked ? 1000000 : 0;
+    const rateValue = Math.round(Math.max(5, Math.min(40, Number(rate?.value) || 15)));
+    const percent = BigInt(rateValue);
+    const rounded = amount => (amount * percent + 50n) / 100n;
+    const direct = rounded(BigInt(values[0]));
+    const follower = rounded(BigInt(values[1]) * BigInt(values[2]));
+    const activity = bonus?.checked ? 1000000n : 0n;
     const total = direct + follower + activity;
 
     if (rateOutput) rateOutput.textContent = rateValue + "%";
