@@ -64,7 +64,19 @@ function asDate(value) {
   const d = value && typeof value.toDate==='function'?value.toDate():null;
   return d && !Number.isNaN(d.getTime())?d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—';
 }
+function normalizeType(value){const t=String(value||'').trim().toLowerCase();if(/브이슈머|프로슈머|prosumer|v.sumer/.test(t))return '브이슈머 문의';if(/입점|partner/.test(t))return '입점제안';return '일반 문의';}
 function safeCount(type){return records.filter(x=>x.type===type).length;}
+function applyLiveVisits(){
+  const host=q('#adminVisitorSummary');if(!host)return;
+  if(permission!=='ready'||visitsState!=='loaded'){if(host.dataset.live==='true'){delete host.dataset.live;host.replaceChildren(make('p','방문 통계를 다시 확인해 주세요.','note'));}return;}
+  host.dataset.live='true';
+  const today=todayKst();const dateAt=n=>new Date(Date.now()-n*86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+  const counts={};for(const v of visits){if(v.date)counts[v.date]=(counts[v.date]||0)+1;}
+  const grid=make('div',null,'visitor-mini-grid');
+  for(const [value,label] of [[counts[today]||0,'오늘 방문'],[counts[dateAt(1)]||0,'어제 방문'],[counts[dateAt(2)]||0,'엊그제 방문']]){const c=make('div',null,'visitor-mini-stat');c.append(make('strong',value.toLocaleString('ko-KR')),make('span',label));grid.append(c);}
+  const list=make('div',null,'compact-list');for(let n=0;n<7;n++){const date=dateAt(n);const row=make('div',null,'compact-row');row.append(make('span',date),make('strong',(counts[date]||0).toLocaleString('ko-KR')+'건'));list.append(row);}
+  host.replaceChildren(grid,list);
+}
 function applyOverview() {
   const metrics=q('.metrics'); if(!metrics)return;
   const cards=metrics.querySelectorAll('.metric');
@@ -80,9 +92,10 @@ function applyOverview() {
     const number=cards[i]?.querySelector('strong');
     if(!number) return;
     // Unauthenticated Firestore must not erase independently loaded GitHub totals.
-    if(i === 0) return;
+    if(i === 0 && value==null) return;
     number.textContent=value==null?'—':value.toLocaleString('ko-KR');
   });
+  applyLiveVisits();
   q('#fb-admin-auth')?.remove();
   const panel=q('#adminRecentInquiries')?.closest('.panel');
   const host=q('#adminRecentInquiries');
@@ -237,13 +250,15 @@ onAuthStateChanged(auth,async user=>{
     if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='이 계정에는 운영 권한이 없습니다.';refresh();return;}
     permission='ready';inquiriesState='loading';refresh();
     visitsState='loading';
-    unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc'),limit(5000)),snapshot=>{
+    unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc'),limit(5000)),{includeMetadataChanges:true},snapshot=>{
+      if(snapshot.metadata.fromCache)return;
       visits=snapshot.docs.map(item=>item.data());visitsState='loaded';visitsError='';
       refresh();
     },error=>{visits=[];visitsState='error';visitsError=String(error?.code||'unknown');console.error('MYV visits query:',visitsError);refresh();});
     // Query the full collection so legacy documents without createdAt are not silently excluded.
-    unsubscribe=onSnapshot(collection(db,'inquiries'),snapshot=>{
-      records=snapshot.docs.map(item=>({id:item.id,...item.data()}))
+    unsubscribe=onSnapshot(collection(db,'inquiries'),{includeMetadataChanges:true},snapshot=>{
+      if(snapshot.metadata.fromCache)return;
+      records=snapshot.docs.map(item=>({ ...item.data(),id:item.id,type:normalizeType(item.data().type)}))
         .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
       inquiriesState='loaded';inquiriesError='';refresh();
     },error=>{
