@@ -2,7 +2,7 @@
 // Config contains Firebase web identifiers (not service account credentials).
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, updateDoc, collection, onSnapshot, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { getFirestore, doc, getDocFromServer, updateDoc, collection, onSnapshot, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const config = {
   apiKey: "AIzaSyCu-ek497FAXQKwJly2ZS8SMYdy2MarA8",
@@ -24,7 +24,7 @@ let visits = [];
 let visitsState = 'idle';
 let visitsError = '';
 let lastError = '';
-let loginBusy = false;
+let authGeneration = 0;
 let inquiriesState = 'idle';
 let inquiriesError = '';
 const TYPES = {'브이슈머 문의':0,'입점제안':1,'일반 문의':2};
@@ -32,7 +32,13 @@ const q = (selector, root=document) => root.querySelector(selector);
 const make = (tag, value, cls) => { const el=document.createElement(tag); if(value != null) el.textContent=value; if(cls) el.className=cls; return el; };
 // Customer-facing admin screens do not render sign-in forms.
 // Existing authenticated sessions remain usable; protected data is never public.
-function updateAccountButton() {}
+function updateAccountButton() {
+  const b=q('#accountButton');if(!b)return;
+  b.disabled=permission==='checking';
+  b.textContent=permission==='ready'?'로그아웃':permission==='restricted'?'계정 변경':'운영 계정 연결';
+  b.onclick=()=>{if(auth.currentUser){signOut(auth).catch(()=>{});return;}location.hash='settings';queueMicrotask(()=>{const d=q('#firebaseDiagnostics details');if(d){d.open=true;d.querySelector('input')?.focus();}});};
+  document.dispatchEvent(new CustomEvent('myv:admin-access',{detail:{ready:permission==='ready'}}));
+}
 function inquiryStateText(){
   if(permission==='checking')return '조회 권한 확인 중';
   if(permission==='signed-out')return '문의 확인은 운영 계정 인증이 필요합니다.';
@@ -223,9 +229,10 @@ function applySettingsDiagnostics(){
     output.append(item);
   }
   row('운영 계정',permission==='ready'?'연결됨':permission==='checking'?'확인 중':'로그인 필요');
-  row('방문 데이터',permission!=='ready'?'—':visitsState==='loaded'?visits.length.toLocaleString('ko-KR')+'건 조회':visitsState==='error'?'조회 오류 ('+visitsError+')':'확인 중');
-  row('문의 데이터',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건 조회':inquiriesState==='error'?'조회 오류 ('+inquiriesError+')':'확인 중');
+  row('방문 데이터',permission!=='ready'?'—':visitsState==='loaded'?visits.length.toLocaleString('ko-KR')+'건 조회':visitsState==='error'?'조회 오류':'확인 중');
+  row('문의 데이터',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건 조회':inquiriesState==='error'?'조회 오류':'확인 중');
   inner.append(output);
+  if(permission!=='ready')appendInquiryAccess(inner);
   const note=make('p','해당 화면은 데이터 조회 상태만 표시합니다. 과거에 저장되지 않은 방문·문의는 집계할 수 없습니다.','note');
   inner.append(note);box.append(inner);host.prepend(box);
 }
@@ -243,18 +250,20 @@ document.addEventListener('click',event=>{
 });
 function stopListener(){if(unsubscribe){unsubscribe();unsubscribe=null;}if(unsubscribeVisits){unsubscribeVisits();unsubscribeVisits=null;}}
 onAuthStateChanged(auth,async user=>{
-  stopListener();permission='checking';records=[];visits=[];visitsState='idle';visitsError='';inquiriesState='idle';inquiriesError='';lastError='';loginBusy=false;refresh();
+  const generation=++authGeneration;
+  stopListener();permission='checking';records=[];visits=[];visitsState='idle';visitsError='';inquiriesState='idle';inquiriesError='';lastError='';refresh();
   if(!user){permission='signed-out';refresh();return;}
   try{
-    const admin=await getDoc(doc(db,'admins',user.uid));
+    const admin=await getDocFromServer(doc(db,'admins',user.uid));
+    if(generation!==authGeneration)return;
     if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='이 계정에는 운영 권한이 없습니다.';refresh();return;}
     permission='ready';inquiriesState='loading';refresh();
     visitsState='loading';
     unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc'),limit(5000)),{includeMetadataChanges:true},snapshot=>{
-      if(snapshot.metadata.fromCache)return;
+      if(generation!==authGeneration||snapshot.metadata.fromCache)return;
       visits=snapshot.docs.map(item=>item.data());visitsState='loaded';visitsError='';
       refresh();
-    },error=>{visits=[];visitsState='error';visitsError=String(error?.code||'unknown');console.error('MYV visits query:',visitsError);refresh();});
+    },error=>{if(generation!==authGeneration)return;visits=[];visitsState='error';visitsError=String(error?.code||'unknown');console.error('MYV visits query:',visitsError);refresh();});
     // Query the full collection so legacy documents without createdAt are not silently excluded.
     unsubscribe=onSnapshot(collection(db,'inquiries'),{includeMetadataChanges:true},snapshot=>{
       if(snapshot.metadata.fromCache)return;
@@ -262,11 +271,12 @@ onAuthStateChanged(auth,async user=>{
         .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
       inquiriesState='loaded';inquiriesError='';refresh();
     },error=>{
+      if(generation!==authGeneration)return;
       inquiriesError=error?.code||'unknown';
       inquiriesState='error';records=[];
       console.error('MYV inquiries query failed:',inquiriesError);
       refresh();
     });
-  }catch(_){permission='restricted';lastError='계정 권한을 확인해 주세요.';refresh();}
+  }catch(_){if(generation!==authGeneration)return;permission='restricted';lastError='계정 권한을 확인해 주세요.';refresh();}
 });
 refresh();
