@@ -246,3 +246,19 @@ document.querySelectorAll(".reveal").forEach((group) => {
   script.defer=true;
   document.head.append(script);
 })();
+
+// QA07: preserve meaningful alt text and the existing layout if a remote image fails.
+(() => {
+ const root = new URL('.', document.currentScript?.src || location.href);
+ const fallback = new URL('assets/myv-logo.svg', root).href;
+ const handle = img => {
+   if (!img.matches('img') || img.dataset.myvImageFailed || !/^https?:/i.test(img.src) || new URL(img.src).origin === location.origin) return;
+   img.dataset.myvImageFailed = 'true';
+   if (img.closest('.myv-icon-wrap') || img.getAttribute('aria-hidden') === 'true') { img.style.visibility='hidden'; return; }
+   if (img.closest('.news-data-thumb')) { img.src=fallback; return; }
+   img.style.objectFit='contain'; img.src=fallback;
+ };
+ document.addEventListener('error', e=>{if(e.target instanceof HTMLImageElement) handle(e.target);},true);
+ document.querySelectorAll('img').forEach(img=>{if(img.complete && img.naturalWidth===0 && img.getAttribute('src'))handle(img);});
+ document.querySelectorAll('a[target="_blank"]').forEach(a=>{a.relList.add('noopener','noreferrer');});
+})();
