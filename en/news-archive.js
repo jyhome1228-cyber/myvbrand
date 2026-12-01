@@ -170,10 +170,10 @@
       postPromise = fetch('../news-posts.json?v=20261018-parity01', {cache: 'no-store'})
         .then((response) => {
           if (!response.ok) throw new Error('Article data could not be loaded');
-          return response.json();
+          return response.json().then(posts => { if (!Array.isArray(posts) || posts.some(p => !p || typeof p.id !== 'string' || typeof p.date !== 'string' || typeof p.title !== 'string')) throw new Error('Invalid news data'); return posts; });
         });
     }
-    return postPromise;
+    return postPromise.catch(error => { postPromise = null; throw error; });
   }
 
   function readListState() {
@@ -357,6 +357,6 @@
   }
 
   window.addEventListener('popstate', () => renderRoute(true));
-  loadPosts().then(posts => { refreshCards(posts); renderRoute(); }).catch(() => renderRoute());
+  loadPosts().then(posts => { refreshCards(posts); renderRoute(); }).catch(() => { renderRoute(); if (!new URLSearchParams(location.search).has('article')) { summary.textContent = 'Unable to verify the latest news. Please refresh.'; } });
 })();
 
