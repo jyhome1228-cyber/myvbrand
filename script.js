@@ -22,14 +22,15 @@ function setWithUsOpen(open) {
   withUsPanel.hidden = !open;
 }
 
-function setMobileMenuOpen(open) {
+function setMobileMenuOpen(open, restoreFocus = true) {
   if (!mobileMenu || !menuButton) return;
   mobileMenu.classList.toggle("open", open);
   header?.classList.toggle("mobile-nav-open", open);
   document.body.classList.toggle("myv-mobile-nav-open", open);
   menuButton.classList.toggle("is-open", open);
   menuButton.setAttribute("aria-expanded", String(open));
-  if (!open) menuButton.focus({preventScroll:true});
+  if (!open && restoreFocus) menuButton.focus({preventScroll:true});
+  mobileMenu.inert = !open;
   mobileMenu.setAttribute("aria-hidden", String(!open));
   menuButton.setAttribute("aria-label", open
     ? (isEnglishPage ? "Close menu" : "메뉴 닫기")
@@ -37,6 +38,7 @@ function setMobileMenuOpen(open) {
   if (!open) setWithUsOpen(false);
 }
 
+if (mobileMenu) mobileMenu.inert = !mobileMenu.classList.contains("open");
 menuButton?.addEventListener("click", () => {
   setMobileMenuOpen(!mobileMenu?.classList.contains("open"));
 });
@@ -44,7 +46,7 @@ withUsButton?.addEventListener("click", () => {
   setWithUsOpen(withUsButton.getAttribute("aria-expanded") !== "true");
 });
 mobileMenu?.querySelectorAll("a").forEach(link => {
-  link.addEventListener("click", () => setMobileMenuOpen(false));
+  link.addEventListener("click", () => setMobileMenuOpen(false, false));
 });
 
 document.addEventListener("keydown", event => {
@@ -59,7 +61,7 @@ document.addEventListener("keydown", event => {
 });
 window.addEventListener("resize", () => {
   if (window.innerWidth > 1100 && mobileMenu?.classList.contains("open")) {
-    setMobileMenuOpen(false);
+    setMobileMenuOpen(false, false);
   }
 }, {passive:true});
 
@@ -104,16 +106,17 @@ document.querySelectorAll(".reveal").forEach((group) => {
 // MYV bilingual draft: route KR / EN controls to matching English pages.
 // The Korean site remains the default and the English pages live under /en/.
 (() => {
+  if (isEnglishPage) return;
   const pageName = window.location.pathname.split("/").pop() || "index.html";
   const supported = new Set([
     "index.html", "about.html", "business.html", "prosumer.html",
-    "partner.html", "news.html", "vpoint.html", "contact.html", "privacy.html"
+    "partner.html", "news.html", "vpoint.html", "contact.html", "privacy.html", "contact-thanks.html"
   ]);
   const requested = supported.has(pageName) ? pageName : "news.html";
   const script = document.querySelector('script[src*="script.js"]');
   const root = script ? new URL(".", script.src) : new URL("./", location.href);
   const enHref = new URL("en/" + requested, root);
-  const goEnglish = () => { const target = new URL(enHref); target.search = location.search; location.href = target.href; };
+  const goEnglish = () => { const target = new URL(enHref); target.search = location.search; target.hash = location.hash; location.href = target.href; };
   enHref.search = location.search;
   if (requested === "news.html" && pageName === "news.html") {
     const original = new URLSearchParams(location.search);
@@ -123,8 +126,8 @@ document.querySelectorAll(".reveal").forEach((group) => {
   document.querySelectorAll(".language-switch .lang-button, .mobile-language .lang-button").forEach(button => {
     const text = button.textContent.trim().toUpperCase();
     if (text === "EN") {
-      button.title = "View English draft";
-      button.setAttribute("aria-label", "View English website draft");
+      button.title = "View English website";
+      button.setAttribute("aria-label", "View English website");
       button.addEventListener("click", () => { goEnglish(); });
     }
   });
@@ -134,7 +137,7 @@ document.querySelectorAll(".reveal").forEach((group) => {
     en.style.cursor = "pointer";
     en.setAttribute("role", "link");
     en.setAttribute("tabindex", "0");
-    en.setAttribute("aria-label", "View English website draft");
+    en.setAttribute("aria-label", "View English website");
     en.addEventListener("click", () => { goEnglish(); });
     en.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") {
