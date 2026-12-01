@@ -3478,3 +3478,18 @@ a.text-link.light-link:hover span{background:#2278f9;color:#fff}
     background-position: center, 70% center;
   }
 }
+
+/* QA06: compact mobile controls and safe viewport layout; desktop unchanged. */
+@media(max-width:1100px){
+ .site-header .mobile-menu.open{overscroll-behavior-y:contain;max-height:calc(100dvh - var(--myv-mobile-header-height,72px));}
+ .site-header .mobile-language .lang-button{min-width:44px;min-height:44px;}
+ .site-header .mobile-submenu-panel > a{min-height:44px;}
+}
+@media(max-width:760px){
+ .contact-form input:not([type=radio]):not([type=checkbox]):not([type=hidden]),.contact-form textarea,.contact-form select{font-size:16px;max-width:100%;min-width:0;}
+ .contact-form,.contact-form > *, .news-data-card,.news-data-body{min-width:0;}
+ .news-data-body h3,.news-data-excerpt,.article-content,.article-heading h1{overflow-wrap:anywhere;}
+ .article-content img{max-width:100%;height:auto;}
+ .news-pagination{flex-wrap:wrap;}
+}
+@media(max-width:380px){.site-header .mobile-menu-inner{width:calc(100% - 32px);}}
