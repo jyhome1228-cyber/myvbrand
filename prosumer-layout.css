@@ -477,3 +477,11 @@ body main.prosumer-page .calc-copy h2{max-width:900px;word-break:keep-all}
   body main.prosumer-page .prosumer-hero.centered-hero .hero-image-slot.has-asset{width:100%;height:clamp(235px,70vw,350px)}
   body main.prosumer-page .calc-copy h2{font-size:clamp(27px,6.6vw,34px);line-height:1.35}
 }
+
+@media(max-width:760px){
+ body main.prosumer-page .income-calculator,body main.prosumer-page .calc-fields-panel,body main.prosumer-page .calc-summary-panel,body main.prosumer-page .calc-input-wrap,body main.prosumer-page .calc-input-wrap input{min-width:0;max-width:100%;}
+ body main.prosumer-page .calc-input-wrap input{font-size:16px;}
+ body main.prosumer-page .calc-result-total{font-size:clamp(25px,7vw,34px);}
+ body main.prosumer-page .result-breakdown > div > *{min-width:0;overflow-wrap:anywhere;}
+}
+@media(max-width:380px){body main.prosumer-page .calc-fields-panel,body main.prosumer-page .calc-summary-panel{padding-inline:16px;}}
