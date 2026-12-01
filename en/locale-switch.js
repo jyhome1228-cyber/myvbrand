@@ -2,7 +2,7 @@
   "use strict";
   const current = location.pathname.split("/").pop() || "index.html";
   const ko = "../" + (current === "thank-you.html" ? "contact-thanks.html" : current);
-  const goKorean = () => { location.href = ko + location.search; };
+  const goKorean = () => { location.href = ko + location.search + location.hash; };
   document.querySelectorAll(".language-switch .lang-button, .mobile-language .lang-button").forEach(button => {
     const locale = button.textContent.trim().toUpperCase();
     button.classList.toggle("is-active", locale === "EN");
@@ -17,6 +17,7 @@
     const fields = Array.from(group.querySelectorAll("span"));
     for (const f of fields) {
       const locale = f.textContent.trim().toUpperCase();
+      if (locale !== "KR" && locale !== "EN") continue;
       f.classList.toggle("is-active", locale === "EN");
       if (locale === "KR") {
         f.style.cursor = "pointer";
