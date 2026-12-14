@@ -2,23 +2,27 @@
   "metric": "daily_browser_visits",
   "source": "Firebase Firestore / visits",
   "connected": true,
-  "asOf": "2026-12-13T22:34:11.284629+09:00",
+  "asOf": "2026-12-14T14:06:52.521134+09:00",
   "today": {
+    "date": "2026-12-14",
+    "views": 3
+  },
+  "yesterday": {
     "date": "2026-12-13",
     "views": 7
   },
-  "yesterday": {
+  "twoDaysAgo": {
     "date": "2026-12-12",
     "views": 7
   },
-  "twoDaysAgo": {
-    "date": "2026-12-11",
-    "views": 8
-  },
-  "weekStart": "2026-12-07",
-  "week": 60,
-  "month": 108,
+  "weekStart": "2026-12-14",
+  "week": 3,
+  "month": 111,
   "days": [
+    {
+      "date": "2026-12-14",
+      "views": 3
+    },
     {
       "date": "2026-12-13",
       "views": 7
@@ -131,7 +135,7 @@
   "sources": [
     {
       "source": "direct",
-      "views": 177
+      "views": 180
     },
     {
       "source": "www.myv.co.kr",
@@ -145,15 +149,15 @@
   "pages": [
     {
       "path": "/",
-      "views": 132
+      "views": 133
     },
     {
       "path": "/news.html",
-      "views": 32
+      "views": 33
     },
     {
       "path": "/contact.html",
-      "views": 12
+      "views": 13
     },
     {
       "path": "기타",
@@ -163,12 +167,12 @@
   "devices": [
     {
       "device": "desktop",
-      "views": 184
+      "views": 187
     },
     {
       "device": "mobile",
       "views": 6
     }
   ],
-  "observedRecords30d": 190
+  "observedRecords30d": 193
 }
