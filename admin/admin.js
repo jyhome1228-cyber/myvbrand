@@ -1,4 +1,4 @@
-import {loadSnapshot,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops1';
+import {loadSnapshot,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops2';
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const REPOSITORY = 'jyhome1228-cyber/myvbrand';
