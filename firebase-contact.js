@@ -17,6 +17,11 @@ const form = document.querySelector('.contact-form');
 if (form) {
   let sending = false;
   let databaseRecorded = false;
+  let emailSubmitted = false;
+  // Match the deployed rules before submitting, including whitespace-only input.
+  for(const [name,max,min] of [['이름',80,1],['회사_브랜드명',120,0],['email',254,1],['연락처',40,7],['문의제목',200,1],['문의내용',5000,1]]){
+    const field=form.elements.namedItem(name);if(!field)continue;field.maxLength=max;if(min)field.minLength=min;
+  }
   const button = form.querySelector('[type="submit"]');
   const notice = document.createElement('p');
   notice.className = 'contact-storage-notice';
@@ -32,7 +37,7 @@ if (form) {
     fallback.className = 'contact-submit';
     fallback.style.marginTop = '10px';
     fallback.addEventListener('click', () => {
-      fallback.disabled = true;
+      if(emailSubmitted)return;emailSubmitted=true;fallback.disabled = true;
       // Explicit action: retain existing FormSubmit workflow, do not claim DB storage.
       HTMLFormElement.prototype.submit.call(form);
     });
@@ -42,7 +47,7 @@ if (form) {
   form.addEventListener('submit', async event => {
     if(!form.checkValidity()) return;
     event.preventDefault();
-    if(sending) return;
+    if(sending||emailSubmitted) return;
     if(databaseRecorded) {
       HTMLFormElement.prototype.submit.call(form);
       return;
@@ -63,16 +68,21 @@ if (form) {
       status: 'new',
       createdAt: serverTimestamp()
     };
+    if(!item.name||!item.subject||!item.message||item.phone.length<7){
+      notice.textContent=document.documentElement.lang==='en'?'Please check the required fields and phone number.':'필수 항목과 연락처를 확인해 주세요.';return;
+    }
     sending = true;
     if(button) button.disabled = true;
     notice.replaceChildren();
+    // Never start a second write while the original request may still complete.
+    const timer=setTimeout(()=>{
+      notice.textContent=document.documentElement.lang==='en'?'Waiting for confirmation. Please keep this page open, or send via email only.':'관리 시스템 응답을 기다리고 있습니다. 창을 유지하거나 이메일로만 접수할 수 있습니다.';
+      notice.append(document.createElement('br'),emailOnlyButton());
+    },12000);
     try {
-      await Promise.race([
-        addDoc(collection(db, 'inquiries'), item),
-        new Promise((_,reject)=>setTimeout(()=>reject(new Error('storage-timeout')),12000))
-      ]);
+      await addDoc(collection(db, 'inquiries'), item);
       databaseRecorded = true;
-      HTMLFormElement.prototype.submit.call(form);
+      if(!emailSubmitted){emailSubmitted=true;HTMLFormElement.prototype.submit.call(form);}
     } catch(error) {
       const isEn = document.documentElement.lang === 'en';
       notice.textContent = isEn
@@ -82,8 +92,10 @@ if (form) {
       // Diagnostic remains browser-local; no personal message or contact details logged.
       console.warn('MYV inquiry storage:',error?.code || error?.message || 'unknown');
     } finally {
+      clearTimeout(timer);
       sending = false;
       if(button) button.disabled = false;
     }
   });
 }
+
