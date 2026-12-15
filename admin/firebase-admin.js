@@ -2,7 +2,7 @@ import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=2026121
 // MYV Firebase administrator read-only dashboard.
 // Config contains Firebase web identifiers (not service account credentials).
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
 import { getFirestore, doc, getDocFromServer, updateDoc, collection, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const config = {
@@ -49,6 +49,35 @@ function updateAccountButton(){
   }else if(permission==='restricted'&&loginStatus)loginStatus.textContent=lastError||'관리자 권한을 확인해 주세요.';
   document.dispatchEvent(new CustomEvent('myv:admin-access',{detail:{ready}}));
 }
+function authErrorText(error){
+ const code=String(error?.code||'auth/unknown');
+ if(['auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password','auth/user-not-found'].includes(code))return '로그인 정보가 일치하지 않습니다. Firebase에 등록한 비밀번호를 확인하거나 아래에서 재설정해 주세요. (auth/invalid-credential)';
+ const messages={
+  'auth/invalid-email':'이메일 형식을 확인해 주세요.',
+  'auth/operation-not-allowed':'Firebase Authentication에서 이메일/비밀번호 로그인 제공업체를 활성화해 주세요.',
+  'auth/user-disabled':'관리자 계정이 비활성화되어 있습니다. Firebase Authentication 설정을 확인해 주세요.',
+  'auth/network-request-failed':'네트워크 연결 오류입니다. 연결을 확인하고 다시 시도해 주세요.',
+  'auth/too-many-requests':'로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+  'auth/invalid-api-key':'Firebase 웹 앱 API 키 설정을 확인해 주세요.',
+  'auth/app-not-authorized':'Firebase 웹 앱 및 API 키의 접근 제한 설정을 확인해 주세요.',
+  'auth/unauthorized-domain':'Firebase Authentication의 승인된 도메인 설정을 확인해 주세요.',
+  'auth/internal-error':'Firebase 인증 서비스 오류입니다.',
+  'auth/invalid-continue-uri':'비밀번호 재설정 링크 설정을 확인해 주세요.'
+ };
+ return (messages[code]||'Firebase 인증 요청에 실패했습니다. 오류 코드를 확인해 주세요.')+' ('+code+')';
+}
+const resetButton=q('#adminPasswordReset');
+resetButton?.addEventListener('click',async()=>{
+ const email=q('#adminLoginEmail');
+ if(!email.reportValidity())return;
+ if(loginBusy)return;
+ loginBusy=true;resetButton.disabled=true;loginSubmit.disabled=true;loginError.textContent='재설정 이메일 요청 중…';
+ try{
+  await sendPasswordResetEmail(auth,email.value.trim());
+  loginError.textContent='해당 주소가 등록된 계정이면 비밀번호 재설정 이메일이 발송됩니다. 메일함을 확인해 주세요.';
+ }catch(e){loginError.textContent=e?.code==='auth/user-not-found'?'해당 주소가 등록된 계정이면 비밀번호 재설정 이메일이 발송됩니다.':authErrorText(e);}
+ finally{loginBusy=false;resetButton.disabled=false;loginSubmit.disabled=false;}
+});
 if(loginForm)loginForm.addEventListener('submit',async event=>{
   event.preventDefault();if(loginBusy||!loginForm.reportValidity())return;
   loginBusy=true;loginSubmit.disabled=true;loginSubmit.textContent='로그인 중…';loginError.textContent='';
@@ -56,7 +85,7 @@ if(loginForm)loginForm.addEventListener('submit',async event=>{
     await signInWithEmailAndPassword(auth,q('#adminLoginEmail').value.trim(),q('#adminLoginPassword').value);
     q('#adminLoginPassword').value='';
   }catch(e){
-    loginError.textContent=e?.code==='auth/network-request-failed'?'네트워크 오류입니다. 연결을 확인하고 다시 시도해 주세요.':e?.code==='auth/too-many-requests'?'로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.':'이메일과 비밀번호를 확인해 주세요.';
+    loginError.textContent=authErrorText(e);
   }finally{loginBusy=false;loginSubmit.disabled=false;loginSubmit.textContent='로그인';}
 });
 q('#adminLoginRetry')?.addEventListener('click',()=>location.reload());
@@ -273,7 +302,7 @@ async function bootAuth(){
   try{
     const admin=await getDocFromServer(doc(db,'admins',user.uid));
     if(generation!==authGeneration)return;
-    if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='이 계정에는 운영 권한이 없습니다.';refresh();return;}
+    if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='로그인은 성공했으나 관리자 권한이 없습니다. Firestore admins/'+user.uid+' 문서의 active (boolean: true) 설정을 확인해 주세요.';refresh();return;}
     permission='ready';inquiriesState='loading';refresh();
     visitsState='loading';
     unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc')),{includeMetadataChanges:true},snapshot=>{
@@ -296,7 +325,7 @@ async function bootAuth(){
       console.error('MYV inquiries query failed:',inquiriesError);
       refresh();
     });
-  }catch(e){if(generation!==authGeneration)return;permission='restricted';lastError='계정 권한 확인 실패 ('+(e?.code||'unknown')+')';refresh();}
+  }catch(e){if(generation!==authGeneration)return;permission='restricted';lastError='Firebase 로그인은 성공했으나 Firestore 관리자 권한을 확인하지 못했습니다. admins/'+user.uid+' 및 보안 규칙을 확인해 주세요. ('+(e?.code||'unknown')+')';refresh();}
   },error=>{permission='restricted';lastError='인증 상태 확인 실패 ('+(error?.code||'unknown')+')';refresh();});
 }
 refresh();void bootAuth();
