@@ -27,7 +27,7 @@ export async function loadSnapshot(force=false){
 }
 function info(){return live||snapshot;}
 function unit(d){return d.metric==='daily_browser_visits'?'방문':'페이지 조회';}
-function state(d){return live?'Firebase 실시간 조회 · '+labelTime(d.asOf):'저장된 집계 · '+labelTime(d.asOf)+' · '+(liveState==='error'?'실시간 조회 오류 ('+liveError+')':liveState==='signed-out'?'운영 계정 연결 시 실시간 표시':'실시간 연결 확인 필요');}
+function state(d){return live?'최근 집계 '+labelTime(d.asOf):'마지막 집계 '+labelTime(d.asOf)+' · '+(liveState==='error'?'최신 데이터 조회 실패':liveState==='signed-out'?'로그인 후 최신 기록 확인':'최신 기록 확인 중');}
 function countRange(d,a,b){
   const end=kst(new Date(d.asOf)),first=d.days[0]?.date;
   if(live&&!first)return a===end&&b===end?0:null;
@@ -113,6 +113,6 @@ function summary(host,d){
 export function refreshAnalytics(){
   const d=info();for(const [id,render] of [['adminVisitorSummary',summary],['adminVisitorDetail',detail]]){
     const host=document.getElementById(id);if(!host)continue;
-    if(d)render(host,d);else host.replaceChildren(el('p',pending?'방문 데이터를 불러오는 중입니다.':'방문 데이터를 확인할 수 없습니다. 연결 및 백업에서 상태를 확인해 주세요.','note'));
+    if(d)render(host,d);else host.replaceChildren(el('p',pending?'방문 데이터를 불러오는 중입니다.':'방문 데이터를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.','note'));
   }
 }
