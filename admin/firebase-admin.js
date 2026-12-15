@@ -110,7 +110,7 @@ const TYPE_ALIASES={
  '일반 문의':['일반','일반문의','general','generalinquiry','contact','contactinquiry','기타','기타문의','other','etc']
 };
 function typeRoute(t){return Object.keys(TYPE_ROUTE).find(key=>TYPE_ROUTE[key]===t)||'all';}
-function inquiryHash(t){const key=typeRoute(t);return key==='all'?'#inquiries':'#inquiries?type='+key;}
+function inquiryHash(t){const key=typeRoute(t);return '#inquiries?type='+key;}
 let lastRoute=null,pendingInquiry=null;
 function resetInbox(type='all',selected=null){Object.assign(inbox,{type,status:'all',range:'all',search:'',page:1,selected});}
 function syncInquiryRoute(){
@@ -242,26 +242,39 @@ function todayKst(){
   const map=Object.fromEntries(parts.map(p=>[p.type,p.value]));
   return map.year+'-'+map.month+'-'+map.day;
 }
+function showInquiryGroups(slot){
+ const heading=make('div',null,'inquiry-group-heading');
+ heading.append(make('h2','전체 문의 '+records.length.toLocaleString('ko-KR')+'건'));
+ const all=make('a','전체 목록 보기','button');all.href='#inquiries?type=all';heading.append(all);slot.append(heading);
+ const main=make('div',null,'inquiry-main-groups');const other=make('div',null,'inquiry-other-groups');
+ function groupCard(type,label,primary){
+   const list=records.filter(x=>x.type===type);
+   const link=make('a',null,'inquiry-group-card'+(primary?' primary-group':''));link.href=inquiryHash(type);
+   const title=make('div',null,'inquiry-group-title');title.append(make('span',label),make('span','›','inquiry-group-arrow'));
+   const count=make('div',null,'inquiry-group-total');count.append(make('strong',list.length.toLocaleString('ko-KR')),make('span','건'));
+   const states=make('div',null,'inquiry-group-states');
+   for(const [key,text] of Object.entries(STATE_LABEL)){const item=make('span',null,'inquiry-group-state');item.append(make('span',text),make('strong',list.filter(x=>x.status===key).length.toLocaleString('ko-KR')));states.append(item);}
+   link.append(title,count,states);return link;
+ }
+ main.append(groupCard('브이슈머 문의','브이슈머 신청',true),groupCard('입점제안','입점제안',true));
+ other.append(groupCard('일반 문의','일반 문의',false));
+ if(safeCount(UNKNOWN_TYPE)>0)other.append(groupCard(UNKNOWN_TYPE,UNKNOWN_TYPE,false));
+ slot.append(main,other);
+}
 function applyInquiries(){
  const slot=q('#allInquiryContent');if(!slot)return;
- const signature=[permission,inquiriesState,inquiryRevision,inquiriesError,inquiryCached].join(':');
+ const signature=[location.hash,permission,inquiriesState,inquiryRevision,inquiriesError,inquiryCached].join(':');
  if(slot.dataset.inboxSignature===signature)return;
  slot.dataset.inboxSignature=signature;slot.replaceChildren();
  if(permission!=='ready'){appendInquiryAccess(slot);return;}
  if(inquiriesState!=='loaded'){appendInquiryAccess(slot);return;}
+ if(!new URLSearchParams(location.hash.split('?')[1]||'').has('type')){
+   if(inquiryCached)slot.append(make('p','최신 문의를 불러오지 못해 마지막 확인 내역을 표시합니다.','note'));
+   showInquiryGroups(slot);return;
+ }
  const group=records.filter(x=>inbox.type==='all'||x.type===inbox.type);
  const counts={all:group.length,new:group.filter(x=>x.status==='new').length,reviewing:group.filter(x=>x.status==='reviewing').length,done:group.filter(x=>x.status==='done').length};
  const summary=make('div',null,'inbox-metrics');
- const categories=make('nav',null,'inbox-category-tabs');categories.setAttribute('aria-label','문의 유형별 목록');
- const tabTypes=['all',...TYPE_LIST,...((safeCount(UNKNOWN_TYPE)>0||inbox.type===UNKNOWN_TYPE)?[UNKNOWN_TYPE]:[])];
- for(const t of tabTypes){
-   const tab=make('a',null,'inbox-category-tab');tab.href=inquiryHash(t);
-   const count=t==='all'?records.length:safeCount(t);
-   tab.append(make('span',t==='all'?'전체 문의':t),make('strong',count.toLocaleString('ko-KR')));
-   if(t===inbox.type)tab.setAttribute('aria-current','page');
-   tab.addEventListener('click',event=>{event.preventDefault();openInquiryType(t);});
-   categories.append(tab);
- }
  const filters=make('div',null,'inbox-filters');
  const search=make('input');search.type='search';search.placeholder='이름, 회사, 이메일, 제목, 문의 내용 검색';search.value=inbox.search;search.setAttribute('aria-label','문의 검색');
  const status=make('select');status.setAttribute('aria-label','처리 상태');
@@ -301,7 +314,7 @@ function applyInquiries(){
  for(const [control,key] of [[search,'search'],[status,'status'],[range,'range']])control.addEventListener(control===search?'input':'change',()=>{inbox[key]=control.value;inbox.page=1;inbox.selected=null;renderList();});
  filters.append(search,status,range,reset);
  if(inquiryCached){const notice=make('p','최신 문의를 불러오지 못해 마지막 확인 내역을 표시합니다.','note');notice.setAttribute('role','status');slot.append(notice);}
- slot.append(categories,summary,filters,section);renderList();
+ slot.append(summary,filters,section);renderList();
 }
 function applySettingsDiagnostics(){
   const host=q('#viewContent');if(!host)return;
@@ -333,6 +346,11 @@ function refresh() {
   currentView=view;
   updateAccountButton();
   const inquiryBadge=q('#inquiryNavCount');if(inquiryBadge){inquiryBadge.hidden=permission!=='ready'||inquiriesState!=='loaded';inquiryBadge.textContent=records.filter(x=>x.status==='new').length.toLocaleString('ko-KR');}
+  for(const badge of document.querySelectorAll('[data-inquiry-count]')){
+    const kind=badge.dataset.inquiryCount,type=TYPE_ROUTE[kind],ready=permission==='ready'&&inquiriesState==='loaded',count=ready?safeCount(type):null;
+    badge.textContent=count==null?'—':count.toLocaleString('ko-KR');
+    if(kind==='unclassified')badge.closest('a').hidden=!(count>0||inbox.type===UNKNOWN_TYPE);
+  }
   setLiveVisits(visits,permission==='ready'?visitsState:permission,visitsError);
   if(view==='overview')applyOverview();
   else if(view==='inquiries')applyInquiries();
