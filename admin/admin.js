@@ -133,21 +133,9 @@ function renderNewsTable(section) {
   if(!filtered.length)host.append(node('div',filter==='trash'?'보관한 뉴스가 없습니다.':'조건에 맞는 뉴스가 없습니다.','empty'));
   const footer=node('div',null,'table-footer');footer.append(node('span',filtered.length.toLocaleString('ko-KR')+'건 · 최신순'));const pagination=node('nav',null,'pagination');pagination.setAttribute('aria-label','뉴스 목록 페이지');for(let i=1;i<=pages;i++){const b=button(String(i),()=>{page=i;renderNewsTable(section);},'');b.setAttribute('aria-label',i+'페이지');if(i===page)b.setAttribute('aria-current','page');pagination.append(b);}footer.append(pagination);host.append(footer);
 }
-function renderInquiries() {
-  const root=$('#viewContent');
-  const wrapper=node('section',null,'panel inquiry-panel');
-  const summary=node('div',null,'inquiry-overview');
-  for(const [id,title] of [['prosumer','브이슈머 신청'],['partner','사업자 · 입점제안'],['general','일반 문의']]){
-    const card=node('div',null,'inquiry-overview-card');
-    card.append(node('span',title),node('strong','—'));
-    card.dataset.inquiryType=id;
-    summary.append(card);
-  }
-  wrapper.append(summary);
-  const content=node('div',null,'inquiry-content');
-  content.id='allInquiryContent';
-  wrapper.append(content);
-  root.append(wrapper);
+function renderInquiries(){
+  $('#pageActions').append(button('새로고침',()=>location.reload()));
+  const content=node('div',null,'inbox-content');content.id='allInquiryContent';$('#viewContent').append(content);
 }
 function renderReview() {
   $('#pageActions').append(button('체크리스트 내보내기',()=>download('myv-review-checklist.json',REVIEWS.map(([id,priority,title,description,status])=>({id,priority,title,description,status:review[id]||status})))));
