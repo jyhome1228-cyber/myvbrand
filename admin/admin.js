@@ -63,6 +63,7 @@ function validateData(data) {
 function panel(title, description, content, action) {
   const p = node('section', null, 'panel'); const head = node('div', null, 'panel-header'); const copy = node('div'); copy.append(node('h2', title)); if (description) copy.append(node('p', description)); head.append(copy); if (action) head.append(action); p.append(head, content); return p;
 }
+function routeView(){const key=location.hash.slice(1).split('?')[0];return Object.hasOwn(VIEWS,key)?key:'overview';}
 function navigate(target, nextFilter) { if (nextFilter) { filter = nextFilter; search = ''; category = 'ALL'; page = 1; } if (location.hash === '#' + target) { view = target; render(); } else location.hash = target; }
 function confirmAction(title, message, action) { $('#confirmTitle').textContent = title; $('#confirmMessage').textContent = message; pendingConfirm = action; $('#confirmDialog').showModal(); }
 function showConnection() { if(!operatorReady){toast('운영 계정 연결이 필요합니다.');return;} $('#connectionError').textContent = ''; $('#githubToken').value = ''; $('#connectionDialog').showModal(); }
@@ -88,13 +89,18 @@ function renderOverview() {
   $('#pageActions').append(button('새로고침',()=>location.reload()));
   const metrics=node('div',null,'metrics');
   [
-    ['—','오늘 방문'],
-    ['—','브이슈머 신청'],
-    ['—','입점제안'],
-    ['—','일반 문의']
-  ].forEach(([value,label])=>{
-    const m=node('div',null,'metric metric-static');
-    m.append(node('span',label,'label'),node('strong',value));
+    ['오늘 방문',null],
+    ['브이슈머 신청','prosumer'],
+    ['입점제안','partner'],
+    ['일반 문의','general'],
+    ['미분류 문의','unclassified']
+  ].forEach(([label,kind])=>{
+    const m=node(kind?'a':'div',null,'metric '+(kind?'metric-link':'metric-static'));
+    if(kind){m.href='#inquiries?type='+kind;m.dataset.inquiryKind=kind;m.setAttribute('aria-label',label+' 목록 보기');}
+    if(kind==='unclassified')m.hidden=true;
+    const heading=node('span',label,'label');
+    if(kind){const chevron=node('span','›','metric-chevron');chevron.setAttribute('aria-hidden','true');heading.append(chevron);}
+    m.append(heading,node('strong','—'));
     metrics.append(m);
   });
   // Show a visitor card only when verified metrics are available.
@@ -210,9 +216,9 @@ $$('.sidebar a').forEach(a=>a.addEventListener('click',()=>setMobileNav(false)))
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMobileNav(false);}});
 window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:760px)').matches)setMobileNav(false);});
 setMobileNav(false);
-window.addEventListener('hashchange',()=>{view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'overview';setMobileNav(false);render();});window.addEventListener('beforeunload',e=>{if(editorDirty){e.preventDefault();e.returnValue='';}});
+window.addEventListener('hashchange',()=>{view=routeView();setMobileNav(false);render();});window.addEventListener('beforeunload',e=>{if(editorDirty){e.preventDefault();e.returnValue='';}});
 async function init() {
-  view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'overview';render();
+  view=routeView();render();
   try{const response=await fetch('../news-posts.json',{cache:'no-store'});if(!response.ok)throw Error('뉴스 데이터를 불러오지 못했습니다.');const current=validateData(await response.json());base=clone(current);posts=clone(current);
     const stored=localStorage.getItem(STORAGE);if(stored){try{const data=JSON.parse(stored);validateData(data.posts);validateData(data.base);if(data.trash)validateData(data.trash.map(t=>t.post));changed=new Set(data.changed||[]);posts=data.posts;base=data.base;trash=data.trash||[];review=data.review||{};activity=data.activity||[];if(!changed.size){posts=clone(current);base=clone(current);}else{try{const merged=mergeRemote(current);posts=merged;base=clone(current);}catch{toast('저장된 초안과 최신 사이트에 겹치는 변경이 있습니다. 백업 후 대조해 주세요.');}}}catch(error){toast('저장된 초안을 복원하지 못했습니다. 현재 사이트 데이터를 표시합니다.');changed.clear();posts=clone(current);base=clone(current);}}
     loaded=true;$('#loadState').hidden=true;render();
