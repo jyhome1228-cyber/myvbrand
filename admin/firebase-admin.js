@@ -1,8 +1,9 @@
+import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops1';
 // MYV Firebase administrator read-only dashboard.
 // Config contains Firebase web identifiers (not service account credentials).
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { getFirestore, doc, getDocFromServer, updateDoc, collection, onSnapshot, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { getFirestore, doc, getDocFromServer, updateDoc, collection, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const config = {
   apiKey: "AIzaSyCu-ek497FAXQKwJly2ZS8SMYdy2MarA8",
@@ -43,13 +44,13 @@ function inquiryStateText(){
   if(permission==='checking')return '조회 권한 확인 중';
   if(permission==='signed-out')return '문의 확인은 운영 계정 인증이 필요합니다.';
   if(permission==='restricted')return lastError||'운영 권한을 확인해 주세요.';
-  if(inquiriesState==='error')return '문의 조회 실패. 연결 상태를 확인해 주세요.';
+  if(inquiriesState==='error')return '문의 조회 실패 ('+inquiriesError+'). 연결 및 백업에서 확인해 주세요.';
   return '문의 내역을 불러오는 중입니다.';
 }
 function appendInquiryAccess(host){
   host.append(make('p',inquiryStateText(),'note'));
   if(permission==='signed-out'){
-    const details=make('details');details.append(make('summary','운영 계정 연결'));
+    const details=make('details');details.open=true;details.append(make('summary','운영 계정 연결'));
     const form=make('form',null,'fb-inline-auth');
     const email=make('input');email.type='email';email.placeholder='운영 계정 이메일';email.autocomplete='username';email.required=true;email.setAttribute('aria-label','운영 계정 이메일');
     const password=make('input');password.type='password';password.placeholder='비밀번호';password.autocomplete='current-password';password.required=true;password.setAttribute('aria-label','비밀번호');
@@ -72,17 +73,6 @@ function asDate(value) {
 }
 function normalizeType(value){const t=String(value||'').trim().toLowerCase();if(/브이슈머|프로슈머|prosumer|v.sumer/.test(t))return '브이슈머 문의';if(/입점|partner/.test(t))return '입점제안';return '일반 문의';}
 function safeCount(type){return records.filter(x=>x.type===type).length;}
-function applyLiveVisits(){
-  const host=q('#adminVisitorSummary');if(!host)return;
-  if(permission!=='ready'||visitsState!=='loaded'){if(host.dataset.live==='true'){delete host.dataset.live;host.replaceChildren(make('p','방문 통계를 다시 확인해 주세요.','note'));}return;}
-  host.dataset.live='true';
-  const today=todayKst();const dateAt=n=>new Date(Date.now()-n*86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
-  const counts={};for(const v of visits){if(v.date)counts[v.date]=(counts[v.date]||0)+1;}
-  const grid=make('div',null,'visitor-mini-grid');
-  for(const [value,label] of [[counts[today]||0,'오늘 방문'],[counts[dateAt(1)]||0,'어제 방문'],[counts[dateAt(2)]||0,'엊그제 방문']]){const c=make('div',null,'visitor-mini-stat');c.append(make('strong',value.toLocaleString('ko-KR')),make('span',label));grid.append(c);}
-  const list=make('div',null,'compact-list');for(let n=0;n<7;n++){const date=dateAt(n);const row=make('div',null,'compact-row');row.append(make('span',date),make('strong',(counts[date]||0).toLocaleString('ko-KR')+'건'));list.append(row);}
-  host.replaceChildren(grid,list);
-}
 function applyOverview() {
   const metrics=q('.metrics'); if(!metrics)return;
   const cards=metrics.querySelectorAll('.metric');
@@ -101,7 +91,7 @@ function applyOverview() {
     if(i === 0 && value==null) return;
     number.textContent=value==null?'—':value.toLocaleString('ko-KR');
   });
-  applyLiveVisits();
+  refreshAnalytics();
   q('#fb-admin-auth')?.remove();
   const panel=q('#adminRecentInquiries')?.closest('.panel');
   const host=q('#adminRecentInquiries');
@@ -109,6 +99,7 @@ function applyOverview() {
   panel.hidden=false;
   host.replaceChildren();
   if(permission!=='ready' || inquiriesState!=='loaded'){appendInquiryAccess(host);return;}
+  host.append(make('p','Firebase 문의 조회 연결됨 · 전체 '+records.length+'건 · 신규 '+records.filter(x=>!x.status||x.status==='new').length+'건','connection-health ok'));
   const latest=records.slice(0,5);
   if(!latest.length){host.append(make('p','접수된 문의가 없습니다.','note'));return;}
   for(const item of latest){
@@ -156,18 +147,19 @@ function applyInquiries() {
     appendInquiryAccess(slot);
     return;
   }
-  if(inquiriesState==='loading'){
+  if(inquiriesState==='loading'||inquiriesState==='idle'){
     slot.append(make('p','문의 내역을 불러오는 중입니다.','note'));
     return;
   }
   if(inquiriesState==='error'){
-    slot.append(make('p','문의 내역을 조회하지 못했습니다. 운영 계정 권한 또는 데이터 연결을 확인해 주세요.','note'));
+    slot.append(make('p','문의 조회 실패 ('+inquiriesError+'). 운영 계정 권한 또는 데이터 연결을 확인해 주세요.','connection-health'));
     const retry=make('button','새로고침','button');
     retry.type='button';
     retry.addEventListener('click',()=>location.reload());
     slot.append(retry);
     return;
   }
+  slot.append(make('p','Firebase 문의 조회 연결됨 · 전체 '+records.length+'건 · 신규 '+records.filter(x=>!x.status||x.status==='new').length+'건 · 메일 전송 여부는 별도 확인 필요','connection-health ok'));
   for(const group of groups){
     const section=make('section',null,'fb-inquiry-section');
     section.id='inquiry-'+group.id;
@@ -228,10 +220,15 @@ function applySettingsDiagnostics(){
     item.append(make('span',label),make('strong',value));
     output.append(item);
   }
-  row('운영 계정',permission==='ready'?'연결됨':permission==='checking'?'확인 중':'로그인 필요');
-  row('방문 데이터',permission!=='ready'?'—':visitsState==='loaded'?visits.length.toLocaleString('ko-KR')+'건 조회':visitsState==='error'?'조회 오류':'확인 중');
-  row('문의 데이터',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건 조회':inquiriesState==='error'?'조회 오류':'확인 중');
+  row('Firebase 프로젝트','myvbrand');
+  row('운영 계정',permission==='ready'?'연결됨':permission==='checking'?'확인 중':permission==='restricted'?'권한 오류':'로그인 필요');
+  row('방문 데이터',permission!=='ready'?'—':visitsState==='loaded'?visits.length.toLocaleString('ko-KR')+'건 조회':visitsState==='error'?'조회 오류 ('+visitsError+')':'확인 중');
+  row('문의 데이터',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건 조회':inquiriesState==='error'?'조회 오류 ('+inquiriesError+')':'확인 중');
+  row('관리자 권한','admins/{UID} · active: true 필요');
+  row('문의 저장 경로','Firestore / inquiries');
+  row('문의 이메일','FormSubmit · 실제 수신 미검증');
   inner.append(output);
+  const retry=make('button','연결 다시 확인','button');retry.type='button';retry.onclick=()=>location.reload();inner.append(retry);
   if(permission!=='ready')appendInquiryAccess(inner);
   const note=make('p','해당 화면은 데이터 조회 상태만 표시합니다. 과거에 저장되지 않은 방문·문의는 집계할 수 없습니다.','note');
   inner.append(note);box.append(inner);host.prepend(box);
@@ -240,6 +237,7 @@ function refresh() {
   const view=window.location.hash.slice(1)||currentView;
   currentView=view;
   updateAccountButton();
+  setLiveVisits(visits,permission==='ready'?visitsState:permission,visitsError);
   if(view==='overview')applyOverview();
   else if(view==='inquiries')applyInquiries();
   else if(view==='settings')applySettingsDiagnostics();
@@ -259,14 +257,14 @@ onAuthStateChanged(auth,async user=>{
     if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='이 계정에는 운영 권한이 없습니다.';refresh();return;}
     permission='ready';inquiriesState='loading';refresh();
     visitsState='loading';
-    unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc'),limit(5000)),{includeMetadataChanges:true},snapshot=>{
+    unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc')),{includeMetadataChanges:true},snapshot=>{
       if(generation!==authGeneration||snapshot.metadata.fromCache)return;
       visits=snapshot.docs.map(item=>item.data());visitsState='loaded';visitsError='';
       refresh();
     },error=>{if(generation!==authGeneration)return;visits=[];visitsState='error';visitsError=String(error?.code||'unknown');console.error('MYV visits query:',visitsError);refresh();});
     // Query the full collection so legacy documents without createdAt are not silently excluded.
     unsubscribe=onSnapshot(collection(db,'inquiries'),{includeMetadataChanges:true},snapshot=>{
-      if(snapshot.metadata.fromCache)return;
+      if(generation!==authGeneration||snapshot.metadata.fromCache)return;
       records=snapshot.docs.map(item=>({ ...item.data(),id:item.id,type:normalizeType(item.data().type)}))
         .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
       inquiriesState='loaded';inquiriesError='';refresh();
@@ -277,6 +275,7 @@ onAuthStateChanged(auth,async user=>{
       console.error('MYV inquiries query failed:',inquiriesError);
       refresh();
     });
-  }catch(_){if(generation!==authGeneration)return;permission='restricted';lastError='계정 권한을 확인해 주세요.';refresh();}
+  }catch(e){if(generation!==authGeneration)return;permission='restricted';lastError='계정 권한 확인 실패 ('+(e?.code||'unknown')+')';refresh();}
 });
 refresh();
+
