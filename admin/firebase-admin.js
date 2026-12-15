@@ -2,7 +2,7 @@ import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=2026121
 // MYV Firebase administrator read-only dashboard.
 // Config contains Firebase web identifiers (not service account credentials).
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
 import { getFirestore, doc, getDocFromServer, updateDoc, collection, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const config = {
@@ -31,41 +31,49 @@ let inquiriesError = '';
 const TYPES = {'브이슈머 문의':0,'입점제안':1,'일반 문의':2};
 const q = (selector, root=document) => root.querySelector(selector);
 const make = (tag, value, cls) => { const el=document.createElement(tag); if(value != null) el.textContent=value; if(cls) el.className=cls; return el; };
-// Customer-facing admin screens do not render sign-in forms.
-// Existing authenticated sessions remain usable; protected data is never public.
-function updateAccountButton() {
-  const b=q('#accountButton');if(!b)return;
-  b.disabled=permission==='checking';
-  b.textContent=permission==='ready'?'로그아웃':permission==='restricted'?'계정 변경':'운영 계정 연결';
-  b.onclick=()=>{if(auth.currentUser){signOut(auth).catch(()=>{});return;}location.hash='settings';queueMicrotask(()=>{const d=q('#firebaseDiagnostics details');if(d){d.open=true;d.querySelector('input')?.focus();}});};
-  document.dispatchEvent(new CustomEvent('myv:admin-access',{detail:{ready:permission==='ready'}}));
+// One authenticated Firebase session gates every admin view.
+let loginBusy=false,gateState='';
+const loginScreen=q('#adminLoginScreen'),loginForm=q('#adminLoginForm'),loginStatus=q('#adminLoginStatus'),loginError=q('#adminLoginError'),loginSubmit=q('#adminLoginSubmit'),loginRecovery=q('#adminLoginRecovery');
+function updateAccountButton(){
+  const ready=permission==='ready',b=q('#accountButton');
+  document.body.classList.toggle('admin-locked',!ready);
+  if(loginScreen)loginScreen.hidden=ready;
+  if(b){b.disabled=!ready;b.textContent='로그아웃';b.onclick=async()=>{try{await signOut(auth);}catch(e){alert('로그아웃에 실패했습니다. 다시 시도해 주세요.');}};}
+  if(gateState!==permission){
+    gateState=permission;
+    if(loginForm)loginForm.hidden=permission!=='signed-out';
+    if(loginRecovery)loginRecovery.hidden=permission!=='restricted';
+    if(loginStatus)loginStatus.textContent=ready?'':permission==='checking'?'운영 계정 및 관리자 권한을 확인하고 있습니다.':permission==='restricted'?(lastError||'이 계정에는 관리자 권한이 없습니다.'):'운영 계정으로 로그인하면 모든 관리자 메뉴를 이용할 수 있습니다.';
+    if(permission==='ready'&&loginForm){loginForm.reset();loginError.textContent='';}
+    if(permission==='signed-out'&&!loginBusy&&loginError)loginError.textContent='';
+  }else if(permission==='restricted'&&loginStatus)loginStatus.textContent=lastError||'관리자 권한을 확인해 주세요.';
+  document.dispatchEvent(new CustomEvent('myv:admin-access',{detail:{ready}}));
 }
+if(loginForm)loginForm.addEventListener('submit',async event=>{
+  event.preventDefault();if(loginBusy||!loginForm.reportValidity())return;
+  loginBusy=true;loginSubmit.disabled=true;loginSubmit.textContent='로그인 중…';loginError.textContent='';
+  try{
+    await signInWithEmailAndPassword(auth,q('#adminLoginEmail').value.trim(),q('#adminLoginPassword').value);
+    q('#adminLoginPassword').value='';
+  }catch(e){
+    loginError.textContent=e?.code==='auth/network-request-failed'?'네트워크 오류입니다. 연결을 확인하고 다시 시도해 주세요.':e?.code==='auth/too-many-requests'?'로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.':'이메일과 비밀번호를 확인해 주세요.';
+  }finally{loginBusy=false;loginSubmit.disabled=false;loginSubmit.textContent='로그인';}
+});
+q('#adminLoginRetry')?.addEventListener('click',()=>location.reload());
+q('#adminLoginSwitch')?.addEventListener('click',async()=>{try{await signOut(auth);}catch(e){loginStatus.textContent='계정 전환에 실패했습니다. 다시 확인해 주세요.';}});
 function inquiryStateText(){
   if(permission==='checking')return '조회 권한 확인 중';
-  if(permission==='signed-out')return '문의 확인은 운영 계정 인증이 필요합니다.';
+  if(permission==='signed-out')return '관리자 로그인 필요';
   if(permission==='restricted')return lastError||'운영 권한을 확인해 주세요.';
   if(inquiriesState==='error')return '문의 조회 실패 ('+inquiriesError+'). 연결 및 백업에서 확인해 주세요.';
   return '문의 내역을 불러오는 중입니다.';
 }
 function appendInquiryAccess(host){
   host.append(make('p',inquiryStateText(),'note'));
-  if(permission==='signed-out'){
-    const details=make('details');details.open=true;details.append(make('summary','운영 계정 연결'));
-    const form=make('form',null,'fb-inline-auth');
-    const email=make('input');email.type='email';email.placeholder='운영 계정 이메일';email.autocomplete='username';email.required=true;email.setAttribute('aria-label','운영 계정 이메일');
-    const password=make('input');password.type='password';password.placeholder='비밀번호';password.autocomplete='current-password';password.required=true;password.setAttribute('aria-label','비밀번호');
-    const submit=make('button','연결','button primary');submit.type='submit';
-    const error=make('p',null,'form-error');error.setAttribute('role','alert');
-    form.append(email,password,submit,error);
-    form.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;try{await signInWithEmailAndPassword(auth,email.value.trim(),password.value);}catch(_){error.textContent='계정 정보를 확인해 주세요.';}finally{submit.disabled=false;}});
-    details.append(form);host.append(details);
-  }else if(permission==='restricted'){
-    const b=make('button','계정 변경','button');b.type='button';b.onclick=()=>signOut(auth);host.append(b);
-  }else if(inquiriesState==='error'){
+  if(permission==='ready'&&inquiriesState==='error'){
     const b=make('button','다시 불러오기','button');b.type='button';b.onclick=()=>location.reload();host.append(b);
   }
 }
-
 
 const inbox={type:'all',status:'all',range:'all',search:'',page:1,selected:null};
 let inquiryRevision=0,inquirySyncAt=null,inquiryCached=false;
@@ -255,7 +263,10 @@ document.addEventListener('click',event=>{
   if(event.target.closest('.inquiry-tabs button'))queueMicrotask(refresh);
 });
 function stopListener(){if(unsubscribe){unsubscribe();unsubscribe=null;}if(unsubscribeVisits){unsubscribeVisits();unsubscribeVisits=null;}}
-onAuthStateChanged(auth,async user=>{
+// Persist only Firebase's authentication session, never account passwords or a custom login flag.
+async function bootAuth(){
+  try{await setPersistence(auth,browserLocalPersistence);}catch(e){console.warn('MYV Firebase persistence:',e?.code||'unavailable');}
+  onAuthStateChanged(auth,async user=>{
   const generation=++authGeneration;
   stopListener();permission='checking';records=[];inquiryRevision++;inquirySyncAt=null;inquiryCached=false;inbox.selected=null;visits=[];visitsState='idle';visitsError='';inquiriesState='idle';inquiriesError='';lastError='';refresh();
   if(!user){permission='signed-out';refresh();return;}
@@ -286,6 +297,6 @@ onAuthStateChanged(auth,async user=>{
       refresh();
     });
   }catch(e){if(generation!==authGeneration)return;permission='restricted';lastError='계정 권한 확인 실패 ('+(e?.code||'unknown')+')';refresh();}
-});
-refresh();
-
+  },error=>{permission='restricted';lastError='인증 상태 확인 실패 ('+(error?.code||'unknown')+')';refresh();});
+}
+refresh();void bootAuth();
