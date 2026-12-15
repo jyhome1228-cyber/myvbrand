@@ -7,9 +7,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://api.github.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://www.googleapis.com; frame-src 'self' https://myvbrand.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>MYV 관리자</title>
   <link rel="icon" href="../assets/favicon.svg" />
-  <link rel="stylesheet" href="./admin.css?v=20261215-singleauth4" />
-  <script src="./admin.js?v=20261215-singleauth4" type="module"></script>
-  <script src="./firebase-admin.js?v=20261215-singleauth4" type="module"></script>
+  <link rel="stylesheet" href="./admin.css?v=20261215-authdiag5" />
+  <script src="./admin.js?v=20261215-authdiag5" type="module"></script>
+  <script src="./firebase-admin.js?v=20261215-authdiag5" type="module"></script>
   
 </head>
 <body class="admin-locked">
@@ -23,6 +23,7 @@
         <label for="adminLoginEmail">이메일</label><input id="adminLoginEmail" name="email" type="email" autocomplete="username" placeholder="운영 계정 이메일" required />
         <label for="adminLoginPassword">비밀번호</label><input id="adminLoginPassword" name="password" type="password" autocomplete="current-password" placeholder="비밀번호" required />
         <button class="button primary" id="adminLoginSubmit" type="submit">로그인</button>
+        <button type="button" id="adminPasswordReset" class="text-button">비밀번호 재설정</button>
         <p id="adminLoginError" class="form-error" role="alert"></p>
       </form>
       <div id="adminLoginRecovery" hidden><button class="button" type="button" id="adminLoginRetry">다시 확인</button><button class="button" type="button" id="adminLoginSwitch">다른 계정으로 로그인</button></div>
