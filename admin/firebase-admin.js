@@ -6,7 +6,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordRe
 import { getFirestore, doc, getDocFromServer, updateDoc, collection, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const config = {
-  apiKey: "AIzaSyCu-ek497FAXQKwJly2ZS8SMYdy2MarA8",
+  apiKey: "AIzaSyCu-eky497FAXQKwJly2ZS8SMYdy2MarA8",
   authDomain: "myvbrand.firebaseapp.com",
   projectId: "myvbrand",
   storageBucket: "myvbrand.firebasestorage.app",
