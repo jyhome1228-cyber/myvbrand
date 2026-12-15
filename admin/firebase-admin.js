@@ -1,4 +1,4 @@
-import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops2';
+import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=20261215-cleanui1';
 // MYV Firebase administrator read-only dashboard.
 // Config contains Firebase web identifiers (not service account credentials).
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
@@ -51,20 +51,15 @@ function updateAccountButton(){
 }
 function authErrorText(error){
  const code=String(error?.code||'auth/unknown');
- if(['auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password','auth/user-not-found'].includes(code))return '로그인 정보가 일치하지 않습니다. Firebase에 등록한 비밀번호를 확인하거나 아래에서 재설정해 주세요. (auth/invalid-credential)';
+ console.warn('MYV authentication:',code);
+ if(['auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password','auth/user-not-found'].includes(code))return '로그인 정보가 일치하지 않습니다. 이메일과 비밀번호를 확인해 주세요.';
  const messages={
   'auth/invalid-email':'이메일 형식을 확인해 주세요.',
-  'auth/operation-not-allowed':'Firebase Authentication에서 이메일/비밀번호 로그인 제공업체를 활성화해 주세요.',
-  'auth/user-disabled':'관리자 계정이 비활성화되어 있습니다. Firebase Authentication 설정을 확인해 주세요.',
-  'auth/network-request-failed':'네트워크 연결 오류입니다. 연결을 확인하고 다시 시도해 주세요.',
-  'auth/too-many-requests':'로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.',
-  'auth/invalid-api-key':'Firebase 웹 앱 API 키 설정을 확인해 주세요.',
-  'auth/app-not-authorized':'Firebase 웹 앱 및 API 키의 접근 제한 설정을 확인해 주세요.',
-  'auth/unauthorized-domain':'Firebase Authentication의 승인된 도메인 설정을 확인해 주세요.',
-  'auth/internal-error':'Firebase 인증 서비스 오류입니다.',
-  'auth/invalid-continue-uri':'비밀번호 재설정 링크 설정을 확인해 주세요.'
+  'auth/user-disabled':'관리자 계정이 비활성화되어 있습니다. 운영 담당자에게 문의해 주세요.',
+  'auth/network-request-failed':'네트워크 연결을 확인하고 다시 시도해 주세요.',
+  'auth/too-many-requests':'로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.'
  };
- return (messages[code]||'Firebase 인증 요청에 실패했습니다. 오류 코드를 확인해 주세요.')+' ('+code+')';
+ return messages[code]||'로그인 요청을 처리하지 못했습니다. 잠시 후 다시 시도하거나 운영 담당자에게 문의해 주세요.';
 }
 const resetButton=q('#adminPasswordReset');
 resetButton?.addEventListener('click',async()=>{
@@ -94,7 +89,7 @@ function inquiryStateText(){
   if(permission==='checking')return '조회 권한 확인 중';
   if(permission==='signed-out')return '관리자 로그인 필요';
   if(permission==='restricted')return lastError||'운영 권한을 확인해 주세요.';
-  if(inquiriesState==='error')return '문의 조회 실패 ('+inquiriesError+'). 연결 및 백업에서 확인해 주세요.';
+  if(inquiriesState==='error')return '문의 내역을 불러오지 못했습니다. 다시 시도해 주세요.';
   return '문의 내역을 불러오는 중입니다.';
 }
 function appendInquiryAccess(host){
@@ -170,7 +165,7 @@ function renderInquiryDetail(host,item){
      if(permission!=='ready')return;
      actions.querySelectorAll('button').forEach(btn=>btn.disabled=true);feedback.textContent='저장 중…';
      try{await updateDoc(doc(db,'inquiries',item.id),{status});feedback.textContent='진행 상태가 저장되었습니다.';}
-     catch(e){feedback.textContent='상태 저장 실패 ('+(e?.code||'unknown')+')';actions.querySelectorAll('button').forEach(btn=>btn.disabled=btn.textContent===STATE_LABEL[item.status]);}
+     catch(e){console.warn('MYV inquiry status:',e?.code||'unknown');feedback.textContent='상태를 저장하지 못했습니다. 다시 시도해 주세요.';actions.querySelectorAll('button').forEach(btn=>btn.disabled=btn.textContent===STATE_LABEL[item.status]);}
    },'button small'+(item.status===status?' primary':''));
    b.disabled=item.status===status;actions.append(b);
  }
@@ -184,7 +179,7 @@ function renderInquiryDetail(host,item){
    if(permission!=='ready'||!TYPE_LIST.includes(type)||type===item.type)return;
    categorySelect.disabled=true;saveType.disabled=true;categoryFeedback.textContent='저장 중…';
    try{await updateDoc(doc(db,'inquiries',item.id),{type});categoryFeedback.textContent='분류가 저장되었습니다.';}
-   catch(e){categoryFeedback.textContent='분류 저장 실패 ('+(e?.code||'unknown')+')';categorySelect.disabled=false;saveType.disabled=false;}
+   catch(e){console.warn('MYV inquiry category:',e?.code||'unknown');categoryFeedback.textContent='분류를 저장하지 못했습니다. 다시 시도해 주세요.';categorySelect.disabled=false;saveType.disabled=false;}
  });
  saveType.disabled=true;categorySelect.addEventListener('change',()=>{saveType.disabled=categorySelect.value===item.type||!TYPE_LIST.includes(categorySelect.value);});
  categoryEditor.append(categorySelect,saveType);
@@ -223,7 +218,7 @@ function applyOverview() {
   panel.hidden=false;
   host.replaceChildren();
   if(permission!=='ready' || inquiriesState!=='loaded'){appendInquiryAccess(host);return;}
-  host.append(make('p','Firebase 문의 조회 연결됨 · 전체 '+records.length+'건 · 신규 '+records.filter(x=>!x.status||x.status==='new').length+'건','connection-health ok'));
+  if(inquiryCached)host.append(make('p','최신 문의를 불러오지 못해 마지막 확인 내역을 표시합니다.','note'));
   const latest=records.slice(0,5);
   if(!latest.length){host.append(make('p','접수된 문의가 없습니다.','note'));return;}
   for(const item of latest){
@@ -305,8 +300,8 @@ function applyInquiries(){
  const reset=adminButton('검색 초기화',()=>{inbox.search='';inbox.status='all';inbox.range='all';inbox.selected=null;inbox.page=1;search.value='';status.value=range.value='all';renderList();});
  for(const [control,key] of [[search,'search'],[status,'status'],[range,'range']])control.addEventListener(control===search?'input':'change',()=>{inbox[key]=control.value;inbox.page=1;inbox.selected=null;renderList();});
  filters.append(search,status,range,reset);
- const health=make('div',null,'inbox-health');health.append(make('p',(inquiryCached?'오프라인 · 마지막 조회 기록':'Firebase 연결됨 · 실시간 문의 수신')+' · '+(inquirySyncAt?inquirySyncAt.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'확인 중'),inquiryCached?'connection-health':'connection-health ok'),adminButton('새로고침',()=>location.reload()));
- slot.append(health,categories,summary,filters,section);renderList();
+ if(inquiryCached){const notice=make('p','최신 문의를 불러오지 못해 마지막 확인 내역을 표시합니다.','note');notice.setAttribute('role','status');slot.append(notice);}
+ slot.append(categories,summary,filters,section);renderList();
 }
 function applySettingsDiagnostics(){
   const host=q('#viewContent');if(!host)return;
@@ -314,7 +309,7 @@ function applySettingsDiagnostics(){
   const box=make('section',null,'panel fb-auth-panel');
   box.id='firebaseDiagnostics';
   const inner=make('div',null,'panel-body');
-  const title=make('h2','운영 데이터 확인');
+  const title=make('h2','운영 현황');
   inner.append(title);
   const output=make('div',null,'fb-diagnostic-list');
   function row(label,value){
@@ -322,18 +317,15 @@ function applySettingsDiagnostics(){
     item.append(make('span',label),make('strong',value));
     output.append(item);
   }
-  row('Firebase 프로젝트','myvbrand');
-  row('운영 계정',permission==='ready'?'연결됨':permission==='checking'?'확인 중':permission==='restricted'?'권한 오류':'로그인 필요');
-  row('방문 데이터',permission!=='ready'?'—':visitsState==='loaded'?visits.length.toLocaleString('ko-KR')+'건 조회':visitsState==='error'?'조회 오류 ('+visitsError+')':'확인 중');
-  row('문의 데이터',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건 조회':inquiriesState==='error'?'조회 오류 ('+inquiriesError+')':'확인 중');
-  row('관리자 권한','admins/{UID} · active: true 필요');
-  row('문의 저장 경로','Firestore / inquiries');
-  row('문의 이메일','FormSubmit 보조 알림 · 수신 별도 확인');
+  row('운영 계정',permission==='ready'?'로그인 완료':permission==='checking'?'확인 중':'로그인 필요');
+  row('관리자 권한',permission==='ready'?'정상':permission==='restricted'?'확인 필요':'확인 중');
+  row('누적 방문',permission!=='ready'?'—':visitsState==='loaded'?visits.length.toLocaleString('ko-KR')+'건':visitsState==='error'?'조회 실패':'확인 중');
+  row('전체 문의',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건':inquiriesState==='error'?'조회 실패':'확인 중');
+  if(inquiryCached)row('문의 갱신','마지막 확인 내역');
   inner.append(output);
-  const retry=make('button','연결 다시 확인','button');retry.type='button';retry.onclick=()=>location.reload();inner.append(retry);
+  const retry=make('button','새로고침','button');retry.type='button';retry.onclick=()=>location.reload();inner.append(retry);
   if(permission!=='ready')appendInquiryAccess(inner);
-  const note=make('p','해당 화면은 데이터 조회 상태만 표시합니다. 과거에 저장되지 않은 방문·문의는 집계할 수 없습니다.','note');
-  inner.append(note);box.append(inner);host.prepend(box);
+  box.append(inner);host.prepend(box);
 }
 function refresh() {
   syncInquiryRoute();
@@ -361,7 +353,7 @@ async function bootAuth(){
   try{
     const admin=await getDocFromServer(doc(db,'admins',user.uid));
     if(generation!==authGeneration)return;
-    if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='로그인은 성공했으나 관리자 권한이 없습니다. Firestore admins/'+user.uid+' 문서의 active (boolean: true) 설정을 확인해 주세요.';refresh();return;}
+    if(!admin.exists() || admin.data().active!==true){permission='restricted';lastError='이 계정에는 관리자 권한이 없습니다. 운영 담당자에게 문의해 주세요.';refresh();return;}
     permission='ready';inquiriesState='loading';refresh();
     visitsState='loading';
     unsubscribeVisits=onSnapshot(query(collection(db,'visits'),orderBy('date','desc')),{includeMetadataChanges:true},snapshot=>{
@@ -384,7 +376,7 @@ async function bootAuth(){
       console.error('MYV inquiries query failed:',inquiriesError);
       refresh();
     });
-  }catch(e){if(generation!==authGeneration)return;permission='restricted';lastError='Firebase 로그인은 성공했으나 Firestore 관리자 권한을 확인하지 못했습니다. admins/'+user.uid+' 및 보안 규칙을 확인해 주세요. ('+(e?.code||'unknown')+')';refresh();}
-  },error=>{permission='restricted';lastError='인증 상태 확인 실패 ('+(error?.code||'unknown')+')';refresh();});
+  }catch(e){if(generation!==authGeneration)return;permission='restricted';console.warn('MYV access verification:',e?.code||'unknown');lastError='관리자 권한을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';refresh();}
+  },error=>{permission='restricted';console.warn('MYV session verification:',error?.code||'unknown');lastError='계정 상태를 확인하지 못했습니다. 다시 시도해 주세요.';refresh();});
 }
 refresh();void bootAuth();
