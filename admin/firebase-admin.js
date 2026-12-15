@@ -1,4 +1,4 @@
-import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops1';
+import {setLiveVisits,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops2';
 // MYV Firebase administrator read-only dashboard.
 // Config contains Firebase web identifiers (not service account credentials).
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
