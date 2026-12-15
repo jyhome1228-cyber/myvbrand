@@ -1,0 +1,25 @@
+# MYV 마이브이
+
+> MYV is a value-driven commerce platform operated by V Labs Inc. (주식회사 브이랩스), connecting consumers, V-sumers and selected brands. Official brand website: https://myvbrand.com/ . Official shopping mall: https://myv.co.kr/ .
+
+## Official information (Korean)
+- [마이브이 소개](https://myvbrand.com/about.html): 브랜드 철학, 비전, 미션 및 핵심가치.
+- [비즈니스](https://myvbrand.com/business.html): 브이슈머 생태계 및 K-브랜드 글로벌 확장 방향.
+- [브이슈머 신청](https://myvbrand.com/prosumer.html): 참여 방식, 운영 지원과 신청 절차. 보상은 계약·정산 조건에 따라 달라지며 예시 수익은 보장되지 않습니다.
+- [브랜드 입점제안](https://myvbrand.com/partner.html): 제품 검토와 협력 문의 절차.
+- [V.Point](https://myvbrand.com/vpoint.html): 포인트 사용, 적립, 멘토 및 팔로워 안내.
+- [뉴스](https://myvbrand.com/news.html): 브랜드 및 파트너십 소식.
+- [공식 문의](https://myvbrand.com/contact.html): 브이슈머, 입점제안 및 일반 문의.
+
+## English
+- [About MYV](https://myvbrand.com/en/about.html)
+- [Business](https://myvbrand.com/en/business.html)
+- [V-sumer](https://myvbrand.com/en/prosumer.html)
+- [Brand Partnership](https://myvbrand.com/en/partner.html)
+- [V.Point](https://myvbrand.com/en/vpoint.html)
+- [News](https://myvbrand.com/en/news.html)
+- [Contact](https://myvbrand.com/en/contact.html)
+
+## Contact
+- Email: info@myv.co.kr
+- Telephone (Korea): 1533-1880

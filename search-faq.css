@@ -1,0 +1,13 @@
+/* MYV contextual FAQ */
+.myv-search-faq {background:#fff; color:#17243a; padding-block:clamp(48px,6vw,84px);}
+.myv-search-faq h2 {font-size:clamp(23px,2.1vw,30px); letter-spacing:-.03em; margin:0 0 20px; line-height:1.4;}
+.myv-search-faq-list {border-top:1px solid #dfe4ec;}
+.myv-search-faq details {border-bottom:1px solid #dfe4ec;}
+.myv-search-faq summary {cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:19px 0; font-weight:600; font-size:16px; line-height:1.5;}
+.myv-search-faq summary::-webkit-details-marker {display:none;}
+.myv-search-faq summary::after {content:'+'; font-size:22px; line-height:1; color:#2778ee; flex:none;}
+.myv-search-faq details[open] summary::after {content:'−';}
+.myv-search-faq summary:focus-visible {outline:2px solid #2778ee; outline-offset:4px;}
+.myv-search-faq details>div {padding:0 24px 19px 0; color:#415069; font-size:15px; line-height:1.75;}
+.myv-search-faq details p {margin:0;}
+.myv-search-faq details a {display:inline-block; color:#1764c7; margin-top:8px; text-decoration:underline; text-underline-offset:3px;}
