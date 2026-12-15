@@ -113,7 +113,7 @@
       </div>
 
       <div class="contact-panel reveal">
-        <form class="contact-form" action="https://formsubmit.co/info@myv.co.kr" method="POST">
+        <form class="contact-form" method="POST" onsubmit="event.preventDefault()">
           <input type="hidden" name="_subject" value="[MYV English Website] New Inquiry" />
           <input type="hidden" name="_template" value="table" />
           <input type="hidden" name="_captcha" value="false" />
@@ -174,7 +174,9 @@
             <span>I agree to the collection and use of information necessary to respond to my inquiry. <a href="./privacy.html" target="_blank" rel="noopener noreferrer">View Privacy Policy ↗</a></span>
           </label>
 
-          <button class="contact-submit" type="submit">Send inquiry <span>→</span></button>
+          <button class="contact-submit" type="submit" disabled>Send inquiry <span>→</span></button>
+          <p id="inquiryReceipt" role="status" aria-live="polite">Connecting to the inquiry system…</p>
+          <noscript>JavaScript is required for online inquiries. Contact info@myv.co.kr.</noscript>
         </form>
       </div>
     </div>
@@ -250,7 +252,7 @@
     }
   })();
 </script>
-<script type="module" src="../firebase-contact.js?v=20261117-errors02"></script>
+<script type="module" src="../firebase-contact.js?v=20261215-inbox3" onerror="document.getElementById('inquiryReceipt').textContent='Unable to connect. Please refresh the page or contact info@myv.co.kr.'"></script>
 <script type="module" src="../firebase-visits.js?v=20261117-analyticsdiag02"></script>
 </body>
 </html>
