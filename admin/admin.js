@@ -63,13 +63,20 @@ function validateData(data) {
 function panel(title, description, content, action) {
   const p = node('section', null, 'panel'); const head = node('div', null, 'panel-header'); const copy = node('div'); copy.append(node('h2', title)); if (description) copy.append(node('p', description)); head.append(copy); if (action) head.append(action); p.append(head, content); return p;
 }
+const INQUIRY_TITLES={prosumer:'브이슈머 신청',partner:'입점제안',general:'일반 문의',unclassified:'미분류 문의',all:'전체 문의'};
+function inquiryKind(){const kind=new URLSearchParams(location.hash.split('?')[1]||'').get('type');return Object.hasOwn(INQUIRY_TITLES,kind)?kind:null;}
+function routeTitle(){return view==='inquiries'&&inquiryKind()?INQUIRY_TITLES[inquiryKind()]:VIEWS[view][1];}
 function routeView(){const key=location.hash.slice(1).split('?')[0];return Object.hasOwn(VIEWS,key)?key:'overview';}
 function navigate(target, nextFilter) { if (nextFilter) { filter = nextFilter; search = ''; category = 'ALL'; page = 1; } if (location.hash === '#' + target) { view = target; render(); } else location.hash = target; }
 function confirmAction(title, message, action) { $('#confirmTitle').textContent = title; $('#confirmMessage').textContent = message; pendingConfirm = action; $('#confirmDialog').showModal(); }
 function showConnection() { if(!operatorReady){toast('운영 계정 연결이 필요합니다.');return;} $('#connectionError').textContent = ''; $('#githubToken').value = ''; $('#connectionDialog').showModal(); }
 function render() {
-  const params = VIEWS[view]; $('#crumb').textContent = params[0]; $('#pageTitle').textContent = params[1]; $('#pageDescription').textContent = params[2]; $('#pageDescription').hidden = !params[2];
-  $$('.sidebar [data-view]').forEach(a => { a.classList.toggle('active', a.dataset.view === view); if (a.dataset.view === view) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
+  const params = VIEWS[view]; $('#crumb').textContent = routeTitle(); $('#pageTitle').textContent = routeTitle(); $('#pageDescription').textContent = params[2]; $('#pageDescription').hidden = !params[2];
+  const kind=inquiryKind();$('.inquiry-nav-group')?.classList.toggle('current-group',view==='inquiries');
+  $('.sidebar [data-view]').forEach(a => {
+    const active=a.dataset.view===view&&(view!=='inquiries'||(a.dataset.inquiryMenu?a.dataset.inquiryMenu===kind:!kind||kind==='all'));
+    a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+  });
   $('#newsNavCount').textContent = posts.length; $('#sidebarStatus').textContent = connected ? '게시 준비됨' : ''; $('#modeBadge').textContent = changed.size ? '미반영 변경 ' + changed.size + '건' : '사이트 미반영 변경 없음'; $('#connectionButton').textContent = connected ? '게시 설정' : '게시 연결';
   $('#pageActions').replaceChildren(); $('#viewContent').replaceChildren();
   if (!loaded && view === 'news') return;
@@ -106,7 +113,7 @@ function renderOverview() {
   // Show a visitor card only when verified metrics are available.
   const recentInquiries=node('div',null,'admin-recent-inquiries');
   recentInquiries.id='adminRecentInquiries';
-  const inquiriesPanel=panel('최근 문의','',recentInquiries,button('문의 전체보기 →',()=>navigate('inquiries'),'text-button'));
+  const inquiriesPanel=panel('최근 문의','',recentInquiries,button('문의 전체보기 →',()=>{location.hash='inquiries?type=all';},'text-button'));
   recentInquiries.append(node('p','문의 내역 확인 중','note'));
   $('#viewContent').append(metrics);
   const visitorHost=node('div',null,'panel-body');
@@ -140,6 +147,7 @@ function renderNewsTable(section) {
   const footer=node('div',null,'table-footer');footer.append(node('span',filtered.length.toLocaleString('ko-KR')+'건 · 최신순'));const pagination=node('nav',null,'pagination');pagination.setAttribute('aria-label','뉴스 목록 페이지');for(let i=1;i<=pages;i++){const b=button(String(i),()=>{page=i;renderNewsTable(section);},'');b.setAttribute('aria-label',i+'페이지');if(i===page)b.setAttribute('aria-current','page');pagination.append(b);}footer.append(pagination);host.append(footer);
 }
 function renderInquiries(){
+  if(inquiryKind())$('#pageActions').append(button('문의 분류',()=>navigate('inquiries')));
   $('#pageActions').append(button('새로고침',()=>location.reload()));
   const content=node('div',null,'inbox-content');content.id='allInquiryContent';$('#viewContent').append(content);
 }
