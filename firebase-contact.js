@@ -69,7 +69,7 @@ if(form){
       // Never send a notification for a record which failed to save.
       void notifyEmail(item,receipt.id);
     }catch(error){
-      clearTimeout(timer);show(tr('문의가 저장되지 않았습니다. 입력하신 내용은 유지됩니다. 다시 시도해 주세요.','Your inquiry was not saved. Your details are unchanged. Please try again.')+' ('+String(error?.code||'connection-error')+')','error');
+      clearTimeout(timer);show(tr('문의가 저장되지 않았습니다. 입력하신 내용은 유지됩니다. 다시 시도해 주세요.','Your inquiry was not saved. Your details are unchanged. Please try again.'),'error');
       console.warn('MYV inquiry storage:',error?.code||error?.name||'unknown');submit.textContent=initial;submit.disabled=false;
     }finally{pending=false;}
   });
