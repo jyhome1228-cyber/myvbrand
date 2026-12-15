@@ -73,7 +73,7 @@ function showConnection() { if(!operatorReady){toast('운영 계정 연결이 �
 function render() {
   const params = VIEWS[view]; $('#crumb').textContent = routeTitle(); $('#pageTitle').textContent = routeTitle(); $('#pageDescription').textContent = params[2]; $('#pageDescription').hidden = !params[2];
   const kind=inquiryKind();$('.inquiry-nav-group')?.classList.toggle('current-group',view==='inquiries');
-  $('.sidebar [data-view]').forEach(a => {
+  $$('.sidebar [data-view]').forEach(a => {
     const active=a.dataset.view===view&&(view!=='inquiries'||(a.dataset.inquiryMenu?a.dataset.inquiryMenu===kind:!kind||kind==='all'));
     a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   });
