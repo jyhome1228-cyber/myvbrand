@@ -1,4 +1,4 @@
-import {loadSnapshot,refreshAnalytics} from './analytics-dashboard.js?v=20261215-ops2';
+import {loadSnapshot,refreshAnalytics} from './analytics-dashboard.js?v=20261215-cleanui1';
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const REPOSITORY = 'jyhome1228-cyber/myvbrand';
@@ -26,7 +26,7 @@ const VIEWS = {
   news: ['뉴스 관리','뉴스 관리',''],
   inquiries: ['문의 관리','문의 관리',''],
   review: ['수정 체크리스트','수정 체크리스트',''],
-  settings: ['연결 및 백업','연결 및 백업','']
+  settings: ['운영 설정','운영 설정','']
 };
 let posts = [], base = [], changed = new Set(), trash = [], review = {}, activity = [], connected = null;
 let view = 'overview', search = '', filter = 'all', category = 'ALL', page = 1, language = 'ko', pendingConfirm;
