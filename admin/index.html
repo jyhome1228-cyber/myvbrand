@@ -7,13 +7,29 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://api.github.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://www.googleapis.com; frame-src 'self' https://myvbrand.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>MYV 관리자</title>
   <link rel="icon" href="../assets/favicon.svg" />
-  <link rel="stylesheet" href="./admin.css?v=20261215-inbox3" />
-  <script src="./admin.js?v=20261215-inbox3" type="module"></script>
-  <script src="./firebase-admin.js?v=20261215-inbox3" type="module"></script>
+  <link rel="stylesheet" href="./admin.css?v=20261215-singleauth4" />
+  <script src="./admin.js?v=20261215-singleauth4" type="module"></script>
+  <script src="./firebase-admin.js?v=20261215-singleauth4" type="module"></script>
   
 </head>
-<body >
+<body class="admin-locked">
   
+  <section class="admin-login-screen" id="adminLoginScreen" aria-labelledby="adminLoginTitle">
+    <div class="admin-login-card">
+      <img src="../assets/myv-logo.svg" alt="MYV" class="admin-login-logo" />
+      <h1 id="adminLoginTitle">관리자 로그인</h1>
+      <p id="adminLoginStatus" role="status" aria-live="polite">운영 계정을 확인하고 있습니다.</p>
+      <form id="adminLoginForm" hidden>
+        <label for="adminLoginEmail">이메일</label><input id="adminLoginEmail" name="email" type="email" autocomplete="username" placeholder="운영 계정 이메일" required />
+        <label for="adminLoginPassword">비밀번호</label><input id="adminLoginPassword" name="password" type="password" autocomplete="current-password" placeholder="비밀번호" required />
+        <button class="button primary" id="adminLoginSubmit" type="submit">로그인</button>
+        <p id="adminLoginError" class="form-error" role="alert"></p>
+      </form>
+      <div id="adminLoginRecovery" hidden><button class="button" type="button" id="adminLoginRetry">다시 확인</button><button class="button" type="button" id="adminLoginSwitch">다른 계정으로 로그인</button></div>
+      <noscript><p>관리자 로그인을 하려면 자바스크립트를 활성화해 주세요.</p></noscript>
+      <a href="../index.html" class="admin-login-home">홈페이지로 돌아가기</a>
+    </div>
+  </section>
   <a class="skip" href="#main">본문으로 이동</a>
   <aside class="sidebar" id="sidebar">
     <a class="admin-brand" href="#overview"><img src="../assets/myv-logo.svg" alt="MYV" /><span>브랜드 운영</span></a><button class="icon-button sidebar-close" id="sidebarClose" aria-label="관리 메뉴 닫기">✕</button>
