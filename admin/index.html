@@ -7,9 +7,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://api.github.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseinstallations.googleapis.com https://www.googleapis.com; frame-src 'self' https://myvbrand.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>MYV 관리자</title>
   <link rel="icon" href="../assets/favicon.svg" />
-  <link rel="stylesheet" href="./admin.css?v=20261215-ops2" />
-  <script src="./admin.js?v=20261215-ops2" type="module"></script>
-  <script src="./firebase-admin.js?v=20261215-ops2" type="module"></script>
+  <link rel="stylesheet" href="./admin.css?v=20261215-inbox3" />
+  <script src="./admin.js?v=20261215-inbox3" type="module"></script>
+  <script src="./firebase-admin.js?v=20261215-inbox3" type="module"></script>
   
 </head>
 <body >
@@ -21,7 +21,7 @@
     <nav aria-label="관리 메뉴">
       <a href="#overview" data-view="overview"><span class="nav-icon">▦</span>대시보드</a>
       <a href="#news" data-view="news"><span class="nav-icon">▤</span>뉴스 관리 <span class="nav-count" id="newsNavCount">—</span></a>
-      <a href="#inquiries" data-view="inquiries"><span class="nav-icon">✉</span>문의 관리</a>
+      <a href="#inquiries" data-view="inquiries"><span class="nav-icon">✉</span>문의 관리 <span class="nav-count" id="inquiryNavCount" hidden></span></a>
       <a href="#visitors" data-view="visitors"><span class="nav-icon">◷</span>방문자 통계</a>
       <a href="#settings" data-view="settings"><span class="nav-icon">⚙</span>연결 및 백업</a>
     </nav>
