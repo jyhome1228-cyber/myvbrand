@@ -6,7 +6,7 @@ import { getFirestore, doc, setDoc, serverTimestamp } from 'https://www.gstatic.
 if (!/\/admin(?:\/|$)/.test(location.pathname) &&
     navigator.doNotTrack !== '1' && navigator.globalPrivacyControl !== true) {
   const app = getApps().length ? getApp() : initializeApp({
-    apiKey:'AIzaSyCu-ek497FAXQKwJly2ZS8SMYdy2MarA8',
+    apiKey:'AIzaSyCu-eky497FAXQKwJly2ZS8SMYdy2MarA8',
     authDomain:'myvbrand.firebaseapp.com',
     projectId:'myvbrand',
     appId:'1:88568118294:web:c31000e615086ba1aa0937'
