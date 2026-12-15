@@ -67,12 +67,50 @@ function appendInquiryAccess(host){
 }
 
 
-function asDate(value) {
-  const d = value && typeof value.toDate==='function'?value.toDate():null;
-  return d && !Number.isNaN(d.getTime())?d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—';
+const inbox={type:'all',status:'all',range:'all',search:'',page:1,selected:null};
+let inquiryRevision=0,inquirySyncAt=null,inquiryCached=false;
+const TYPE_LIST=['브이슈머 문의','입점제안','일반 문의'];
+const STATE_LABEL={new:'신규',reviewing:'확인 중',done:'처리 완료'};
+function timestampMs(value){
+  try{const n=value?.toMillis?.()??(value instanceof Date?value.getTime():typeof value==='number'?value:typeof value==='string'?Date.parse(value):NaN);return Number.isFinite(n)?n:0;}catch{return 0;}
 }
-function normalizeType(value){const t=String(value||'').trim().toLowerCase();if(/브이슈머|프로슈머|prosumer|v.sumer/.test(t))return '브이슈머 문의';if(/입점|partner/.test(t))return '입점제안';return '일반 문의';}
+function asDate(value){const ms=timestampMs(value);return ms?new Date(ms).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'날짜 미등록';}
+function normalizeType(value){const t=String(value||'').trim().toLowerCase();if(/브이슈머|프로슈머|prosumer|v.sumer/.test(t))return '브이슈머 문의';if(/입점|partner|brand/.test(t))return '입점제안';return '일반 문의';}
+function normalizeStatus(v){const t=String(v||'').trim().toLowerCase();return ['done','completed','resolved','처리 완료','완료'].includes(t)?'done':['reviewing','read','in_progress','확인 중','확인중','처리중'].includes(t)?'reviewing':'new';}
+function normalizeRecord(id,data){
+ const pick=(...keys)=>{for(const k of keys){const v=data[k];if(v!==undefined&&v!==null&&String(v).trim()!=='')return v;}return '';};
+ return {id,type:normalizeType(pick('type','category','inquiryType','kind','문의유형','문의 유형')),name:String(pick('name','customerName','이름','성명')),company:String(pick('company','brand','회사_브랜드명','회사명','회사 / 브랜드명')),email:String(pick('email','이메일')),phone:String(pick('phone','tel','contact','연락처','전화번호')),subject:String(pick('subject','title','문의제목','문의 제목','제목')),message:String(pick('message','content','body','문의내용','문의 내용','내용')),createdAt:pick('createdAt','submittedAt','timestamp','date','접수일'),status:normalizeStatus(pick('status','state','진행 상태'))};
+}
 function safeCount(type){return records.filter(x=>x.type===type).length;}
+function filteredRecords(){
+ const term=inbox.search.trim().toLowerCase(),today=todayKst();
+ const first=inbox.range==='today'?today:inbox.range==='7'||inbox.range==='30'?new Date(Date.parse(today+'T00:00:00Z')-(Number(inbox.range)-1)*86400000).toISOString().slice(0,10):null;
+ return records.filter(x=>{
+   const stamp=timestampMs(x.createdAt),day=stamp?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(stamp)):'';
+   return (inbox.type==='all'||x.type===inbox.type)&&(inbox.status==='all'||x.status===inbox.status)&&(!first||(day&&day>=first&&day<=today))&&(!term||[x.name,x.company,x.email,x.phone,x.subject,x.message,x.id].some(v=>String(v||'').toLowerCase().includes(term)));
+ });
+}
+function statusTag(status){return make('span',STATE_LABEL[status]||STATE_LABEL.new,'inbox-status '+status);}
+function adminButton(label,handler,cls='button small'){const b=make('button',label,cls);b.type='button';b.onclick=handler;return b;}
+function infoField(label,value){const item=make('div',null,'inbox-detail-field');item.append(make('dt',label),make('dd',value||'—'));return item;}
+function renderInquiryDetail(host,item){
+ host.replaceChildren();if(!item){host.append(make('p','문의 목록에서 확인할 문의를 선택해 주세요.','note inbox-placeholder'));return;}
+ const head=make('div',null,'inbox-detail-head');head.append(statusTag(item.status),make('span',item.type,'inbox-type'),adminButton('닫기',()=>{inbox.selected=null;renderInquiryDetail(host,null);},'text-button'));
+ const title=make('h2',item.subject||'(제목 없음)');const details=make('dl',null,'inbox-detail-fields');
+ for(const [label,value] of [['보낸 사람',item.name],['회사 / 브랜드',item.company],['이메일',item.email],['연락처',item.phone],['접수 일시',asDate(item.createdAt)],['접수번호',item.id]])details.append(infoField(label,value));
+ const body=make('div',item.message||'(문의 내용 없음)','inbox-message');const actions=make('div',null,'inbox-actions');
+ const feedback=make('p',null,'note');feedback.setAttribute('role','status');
+ for(const [status,label] of Object.entries(STATE_LABEL)){
+   const b=adminButton(label,async()=>{
+     if(permission!=='ready')return;
+     actions.querySelectorAll('button').forEach(btn=>btn.disabled=true);feedback.textContent='저장 중…';
+     try{await updateDoc(doc(db,'inquiries',item.id),{status});feedback.textContent='진행 상태가 저장되었습니다.';}
+     catch(e){feedback.textContent='상태 저장 실패 ('+(e?.code||'unknown')+')';actions.querySelectorAll('button').forEach(btn=>btn.disabled=btn.textContent===STATE_LABEL[item.status]);}
+   },'button small'+(item.status===status?' primary':''));
+   b.disabled=item.status===status;actions.append(b);
+ }
+ host.append(head,title,details,make('h3','문의 내용'),body,make('h3','진행 상태'),actions,feedback);
+}
 function applyOverview() {
   const metrics=q('.metrics'); if(!metrics)return;
   const cards=metrics.querySelectorAll('.metric');
@@ -112,11 +150,8 @@ function applyOverview() {
     const link=make('button','문의 보기 →','text-button');
     link.type='button';
     link.addEventListener('click',()=>{
+      inbox.selected=item.id;inbox.type='all';inbox.status='all';inbox.range='all';inbox.search='';inbox.page=1;
       location.hash='inquiries';
-      setTimeout(()=>{
-        const category=item.type==='브이슈머 문의'?'prosumer':item.type==='입점제안'?'partner':'general';
-        q('#inquiry-'+category)?.scrollIntoView({block:'start'});
-      },0);
     });
     row.append(copy,link);host.append(row);
   }
@@ -126,85 +161,57 @@ function todayKst(){
   const map=Object.fromEntries(parts.map(p=>[p.type,p.value]));
   return map.year+'-'+map.month+'-'+map.day;
 }
-function applyInquiries() {
-  const root=q('#viewContent');
-  const slot=q('#allInquiryContent');
-  if(!root || !slot)return;
-  q('#fb-admin-auth')?.remove();
-  slot.replaceChildren();
-  const groups=[
-    {id:'prosumer',type:'브이슈머 문의',label:'브이슈머 신청'},
-    {id:'partner',type:'입점제안',label:'사업자 · 입점제안'},
-    {id:'general',type:'일반 문의',label:'일반 문의'}
-  ];
-  for(const group of groups) {
-    const value=q('[data-inquiry-type="'+group.id+'"] strong');
-    if(value)value.textContent=permission==='ready' && inquiriesState==='loaded'
-      ?records.filter(record=>record.type===group.type).length.toLocaleString('ko-KR')
-      :'—';
-  }
-  if(permission!=='ready'){
-    appendInquiryAccess(slot);
-    return;
-  }
-  if(inquiriesState==='loading'||inquiriesState==='idle'){
-    slot.append(make('p','문의 내역을 불러오는 중입니다.','note'));
-    return;
-  }
-  if(inquiriesState==='error'){
-    slot.append(make('p','문의 조회 실패 ('+inquiriesError+'). 운영 계정 권한 또는 데이터 연결을 확인해 주세요.','connection-health'));
-    const retry=make('button','새로고침','button');
-    retry.type='button';
-    retry.addEventListener('click',()=>location.reload());
-    slot.append(retry);
-    return;
-  }
-  slot.append(make('p','Firebase 문의 조회 연결됨 · 전체 '+records.length+'건 · 신규 '+records.filter(x=>!x.status||x.status==='new').length+'건 · 메일 전송 여부는 별도 확인 필요','connection-health ok'));
-  for(const group of groups){
-    const section=make('section',null,'fb-inquiry-section');
-    section.id='inquiry-'+group.id;
-    const matching=records.filter(record=>record.type===group.type);
-    const heading=make('div',null,'fb-inquiry-section-header');
-    heading.append(make('h2',group.label),make('span',matching.length.toLocaleString('ko-KR')+'건'));
-    section.append(heading);
-    if(!matching.length){
-      section.append(make('p','접수된 문의가 없습니다.','fb-inquiry-empty'));
-    }
-    for(const item of matching){
-      const row=make('article',null,'fb-inquiry-row');
-      const top=make('div',null,'fb-inquiry-head');
-      top.append(make('strong',item.subject||'(제목 없음)'),make('span',asDate(item.createdAt)));
-      const details=make('p',[item.name,item.company||'',item.email,item.phone].filter(Boolean).join(' · '),'note');
-      const message=make('p',item.message||'');
-      const actions=make('div',null,'fb-inquiry-actions');
-      const label=make('label','진행 상태');
-      const select=make('select');
-      select.setAttribute('aria-label',(item.subject||'문의')+' 진행 상태');
-      for(const [value,title] of [['new','신규'],['reviewing','확인 중'],['done','완료']]){
-        const option=make('option',title);
-        option.value=value;
-        select.append(option);
-      }
-      select.value=['new','reviewing','done'].includes(item.status)?item.status:'new';
-      select.addEventListener('change',async()=>{
-        const previous=item.status||'new';
-        const next=select.value;
-        select.disabled=true;
-        try{
-          await updateDoc(doc(db,'inquiries',item.id),{status:next});
-        }catch(_){
-          select.value=previous;
-          const warning=make('span','변경을 저장하지 못했습니다.','fb-save-error');
-          actions.append(warning);
-        }finally{select.disabled=false;}
-      });
-      label.append(select);
-      actions.append(label);
-      row.append(top,details,message,actions);
-      section.append(row);
-    }
-    slot.append(section);
-  }
+function applyInquiries(){
+ const slot=q('#allInquiryContent');if(!slot)return;
+ const signature=[permission,inquiriesState,inquiryRevision,inquiriesError,inquiryCached].join(':');
+ if(slot.dataset.inboxSignature===signature)return;
+ slot.dataset.inboxSignature=signature;slot.replaceChildren();
+ if(permission!=='ready'){appendInquiryAccess(slot);return;}
+ if(inquiriesState!=='loaded'){appendInquiryAccess(slot);return;}
+ const counts={all:records.length,new:records.filter(x=>x.status==='new').length,reviewing:records.filter(x=>x.status==='reviewing').length,done:records.filter(x=>x.status==='done').length};
+ const summary=make('div',null,'inbox-metrics');
+ const filters=make('div',null,'inbox-filters');
+ const search=make('input');search.type='search';search.placeholder='이름, 회사, 이메일, 제목, 문의 내용 검색';search.value=inbox.search;search.setAttribute('aria-label','문의 검색');
+ const type=make('select');type.setAttribute('aria-label','문의 유형');
+ const status=make('select');status.setAttribute('aria-label','처리 상태');
+ const range=make('select');range.setAttribute('aria-label','접수 기간');
+ function options(select,data,selected){for(const [v,label] of data){const o=make('option',label);o.value=v;select.append(o);}select.value=selected;}
+ options(type,[['all','전체 유형'],...TYPE_LIST.map(t=>[t,t+' ('+safeCount(t)+')'])],inbox.type);
+ options(status,[['all','전체 상태'],...Object.entries(STATE_LABEL)],inbox.status);
+ options(range,[['all','전체 기간'],['today','오늘'],['7','최근 7일'],['30','최근 30일']],inbox.range);
+ const tableArea=make('div',null,'inbox-table-area'),detail=make('aside',null,'inbox-detail');detail.setAttribute('aria-label','문의 상세');
+ const section=make('div',null,'inbox-workspace');section.append(tableArea,detail);
+ function renderList(){
+   const matching=filteredRecords(),pageSize=15,totalPages=Math.max(1,Math.ceil(matching.length/pageSize));
+   inbox.page=Math.min(Math.max(1,inbox.page),totalPages);
+   const visible=matching.slice((inbox.page-1)*pageSize,inbox.page*pageSize);
+   if(!inbox.selected||!visible.some(x=>x.id===inbox.selected))inbox.selected=visible[0]?.id||null;
+   tableArea.replaceChildren();
+   const bar=make('div',null,'inbox-list-heading');bar.append(make('strong','문의 '+matching.length.toLocaleString('ko-KR')+'건'),make('span','최신 접수순'));
+   tableArea.append(bar);
+   if(!matching.length){tableArea.append(make('p',records.length?'조건에 맞는 문의가 없습니다.':'접수된 문의가 없습니다.','inbox-empty'));}
+   else{
+     const list=make('div',null,'inbox-list');for(const item of visible){
+       const row=make('button',null,'inbox-row'+(item.id===inbox.selected?' selected':''));row.type='button';
+       const left=make('div',null,'inbox-row-main');const labels=make('div',null,'inbox-labels');labels.append(statusTag(item.status),make('span',item.type,'inbox-type'));
+       left.append(labels,make('strong',item.subject||'(제목 없음)'),make('small',[item.name,item.company].filter(Boolean).join(' · ')||'보낸 사람 미등록'));
+       const right=make('div',null,'inbox-row-time');right.append(make('span',asDate(item.createdAt)),make('span','›'));
+       row.append(left,right);row.onclick=()=>{inbox.selected=item.id;renderList();if(innerWidth<900)detail.scrollIntoView({block:'start',behavior:'smooth'});};list.append(row);
+     }tableArea.append(list);
+   }
+   const pagination=make('div',null,'inbox-pagination');const prev=adminButton('이전',()=>{inbox.page--;inbox.selected=null;renderList();}),next=adminButton('다음',()=>{inbox.page++;inbox.selected=null;renderList();});
+   prev.disabled=inbox.page===1;next.disabled=inbox.page===totalPages;pagination.append(prev,make('span',inbox.page+' / '+totalPages),next);tableArea.append(pagination);
+   renderInquiryDetail(detail,matching.find(x=>x.id===inbox.selected)||null);
+   for(const btn of summary.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.dataset.state===inbox.status));
+ }
+ for(const [state,label] of [['all','전체 문의'],['new','신규 문의'],['reviewing','확인 중'],['done','처리 완료']]){
+   const card=adminButton('',()=>{inbox.status=state;status.value=state;inbox.page=1;inbox.selected=null;renderList();},'inbox-metric');card.dataset.state=state;card.append(make('span',label),make('strong',counts[state].toLocaleString('ko-KR')));summary.append(card);
+ }
+ const reset=adminButton('초기화',()=>{inbox.search='';inbox.type='all';inbox.status='all';inbox.range='all';inbox.selected=null;inbox.page=1;search.value='';type.value=status.value=range.value='all';renderList();});
+ for(const [control,key] of [[search,'search'],[type,'type'],[status,'status'],[range,'range']])control.addEventListener(control===search?'input':'change',()=>{inbox[key]=control.value;inbox.page=1;inbox.selected=null;renderList();});
+ filters.append(search,type,status,range,reset);
+ const health=make('div',null,'inbox-health');health.append(make('p',(inquiryCached?'오프라인 · 마지막 조회 기록':'Firebase 연결됨 · 실시간 문의 수신')+' · '+(inquirySyncAt?inquirySyncAt.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'확인 중'),inquiryCached?'connection-health':'connection-health ok'),adminButton('새로고침',()=>location.reload()));
+ slot.append(health,summary,filters,section);renderList();
 }
 function applySettingsDiagnostics(){
   const host=q('#viewContent');if(!host)return;
@@ -226,7 +233,7 @@ function applySettingsDiagnostics(){
   row('문의 데이터',permission!=='ready'?'—':inquiriesState==='loaded'?records.length.toLocaleString('ko-KR')+'건 조회':inquiriesState==='error'?'조회 오류 ('+inquiriesError+')':'확인 중');
   row('관리자 권한','admins/{UID} · active: true 필요');
   row('문의 저장 경로','Firestore / inquiries');
-  row('문의 이메일','FormSubmit · 실제 수신 미검증');
+  row('문의 이메일','FormSubmit 보조 알림 · 수신 별도 확인');
   inner.append(output);
   const retry=make('button','연결 다시 확인','button');retry.type='button';retry.onclick=()=>location.reload();inner.append(retry);
   if(permission!=='ready')appendInquiryAccess(inner);
@@ -237,6 +244,7 @@ function refresh() {
   const view=window.location.hash.slice(1)||currentView;
   currentView=view;
   updateAccountButton();
+  const inquiryBadge=q('#inquiryNavCount');if(inquiryBadge){inquiryBadge.hidden=permission!=='ready'||inquiriesState!=='loaded';inquiryBadge.textContent=records.filter(x=>x.status==='new').length.toLocaleString('ko-KR');}
   setLiveVisits(visits,permission==='ready'?visitsState:permission,visitsError);
   if(view==='overview')applyOverview();
   else if(view==='inquiries')applyInquiries();
@@ -249,7 +257,7 @@ document.addEventListener('click',event=>{
 function stopListener(){if(unsubscribe){unsubscribe();unsubscribe=null;}if(unsubscribeVisits){unsubscribeVisits();unsubscribeVisits=null;}}
 onAuthStateChanged(auth,async user=>{
   const generation=++authGeneration;
-  stopListener();permission='checking';records=[];visits=[];visitsState='idle';visitsError='';inquiriesState='idle';inquiriesError='';lastError='';refresh();
+  stopListener();permission='checking';records=[];inquiryRevision++;inquirySyncAt=null;inquiryCached=false;inbox.selected=null;visits=[];visitsState='idle';visitsError='';inquiriesState='idle';inquiriesError='';lastError='';refresh();
   if(!user){permission='signed-out';refresh();return;}
   try{
     const admin=await getDocFromServer(doc(db,'admins',user.uid));
@@ -264,14 +272,16 @@ onAuthStateChanged(auth,async user=>{
     },error=>{if(generation!==authGeneration)return;visits=[];visitsState='error';visitsError=String(error?.code||'unknown');console.error('MYV visits query:',visitsError);refresh();});
     // Query the full collection so legacy documents without createdAt are not silently excluded.
     unsubscribe=onSnapshot(collection(db,'inquiries'),{includeMetadataChanges:true},snapshot=>{
-      if(generation!==authGeneration||snapshot.metadata.fromCache)return;
-      records=snapshot.docs.map(item=>({ ...item.data(),id:item.id,type:normalizeType(item.data().type)}))
-        .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
+      if(generation!==authGeneration)return;
+      if(snapshot.metadata.fromCache){if(inquiriesState==='loaded'){inquiryCached=true;refresh();}return;}
+      if(snapshot.metadata.hasPendingWrites)return;
+      records=snapshot.docs.map(item=>normalizeRecord(item.id,item.data())).sort((a,b)=>timestampMs(b.createdAt)-timestampMs(a.createdAt)||a.id.localeCompare(b.id));
+      inquirySyncAt=new Date();inquiryCached=false;inquiryRevision++;
       inquiriesState='loaded';inquiriesError='';refresh();
     },error=>{
       if(generation!==authGeneration)return;
       inquiriesError=error?.code||'unknown';
-      inquiriesState='error';records=[];
+      inquiriesState='error';records=[];inquiryRevision++;
       console.error('MYV inquiries query failed:',inquiriesError);
       refresh();
     });
