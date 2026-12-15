@@ -28,7 +28,7 @@ let lastError = '';
 let authGeneration = 0;
 let inquiriesState = 'idle';
 let inquiriesError = '';
-const TYPES = {'브이슈머 문의':0,'입점제안':1,'일반 문의':2};
+// Inquiry categories follow the public contact form.
 const q = (selector, root=document) => root.querySelector(selector);
 const make = (tag, value, cls) => { const el=document.createElement(tag); if(value != null) el.textContent=value; if(cls) el.className=cls; return el; };
 // One authenticated Firebase session gates every admin view.
@@ -107,16 +107,43 @@ function appendInquiryAccess(host){
 const inbox={type:'all',status:'all',range:'all',search:'',page:1,selected:null};
 let inquiryRevision=0,inquirySyncAt=null,inquiryCached=false;
 const TYPE_LIST=['브이슈머 문의','입점제안','일반 문의'];
+const TYPE_ROUTE={prosumer:'브이슈머 문의',partner:'입점제안',general:'일반 문의',unclassified:'미분류 문의'};
+const UNKNOWN_TYPE=TYPE_ROUTE.unclassified;
+const TYPE_ALIASES={
+ '브이슈머 문의':['브이슈머','브이슈머문의','브이슈머신청','프로슈머','프로슈머문의','프로슈머신청','prosumer','prosumerinquiry','prosumerapplication','vsumer','vsumerinquiry','vsumerapplication'],
+ '입점제안':['입점','입점제안','입점문의','입점신청','브랜드입점','브랜드입점문의','파트너문의','partner','partnerinquiry','brand','brandinquiry','seller','sellerinquiry','vendor','vendorinquiry','brandpartnership'],
+ '일반 문의':['일반','일반문의','general','generalinquiry','contact','contactinquiry','기타','기타문의','other','etc']
+};
+function typeRoute(t){return Object.keys(TYPE_ROUTE).find(key=>TYPE_ROUTE[key]===t)||'all';}
+function inquiryHash(t){const key=typeRoute(t);return key==='all'?'#inquiries':'#inquiries?type='+key;}
+let lastRoute=null,pendingInquiry=null;
+function resetInbox(type='all',selected=null){Object.assign(inbox,{type,status:'all',range:'all',search:'',page:1,selected});}
+function syncInquiryRoute(){
+ const hash=location.hash||'#overview';
+ if(hash===lastRoute)return;
+ lastRoute=hash;
+ const [view,params='']=hash.slice(1).split('?');
+ if(view!=='inquiries'){pendingInquiry=null;return;}
+ const kind=new URLSearchParams(params).get('type');
+ const type=Object.hasOwn(TYPE_ROUTE,kind)?TYPE_ROUTE[kind]:'all';
+ resetInbox(type,pendingInquiry);pendingInquiry=null;
+}
+function openInquiryType(type){const hash=inquiryHash(type);if(location.hash===hash){resetInbox(type);const slot=q('#allInquiryContent');if(slot){delete slot.dataset.inboxSignature;applyInquiries();}}else location.hash=hash;}
 const STATE_LABEL={new:'신규',reviewing:'확인 중',done:'처리 완료'};
 function timestampMs(value){
   try{const n=value?.toMillis?.()??(value instanceof Date?value.getTime():typeof value==='number'?value:typeof value==='string'?Date.parse(value):NaN);return Number.isFinite(n)?n:0;}catch{return 0;}
 }
 function asDate(value){const ms=timestampMs(value);return ms?new Date(ms).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'날짜 미등록';}
-function normalizeType(value){const t=String(value||'').trim().toLowerCase();if(/브이슈머|프로슈머|prosumer|v.sumer/.test(t))return '브이슈머 문의';if(/입점|partner|brand/.test(t))return '입점제안';return '일반 문의';}
+function normalizeType(value){
+ const t=String(value??'').normalize('NFKC').trim().toLowerCase().replace(/[\s_./-]+/g,'');
+ for(const [label,aliases] of Object.entries(TYPE_ALIASES))if(aliases.includes(t))return label;
+ return UNKNOWN_TYPE;
+}
 function normalizeStatus(v){const t=String(v||'').trim().toLowerCase();return ['done','completed','resolved','처리 완료','완료'].includes(t)?'done':['reviewing','read','in_progress','확인 중','확인중','처리중'].includes(t)?'reviewing':'new';}
 function normalizeRecord(id,data){
  const pick=(...keys)=>{for(const k of keys){const v=data[k];if(v!==undefined&&v!==null&&String(v).trim()!=='')return v;}return '';};
- return {id,type:normalizeType(pick('type','category','inquiryType','kind','문의유형','문의 유형')),name:String(pick('name','customerName','이름','성명')),company:String(pick('company','brand','회사_브랜드명','회사명','회사 / 브랜드명')),email:String(pick('email','이메일')),phone:String(pick('phone','tel','contact','연락처','전화번호')),subject:String(pick('subject','title','문의제목','문의 제목','제목')),message:String(pick('message','content','body','문의내용','문의 내용','내용')),createdAt:pick('createdAt','submittedAt','timestamp','date','접수일'),status:normalizeStatus(pick('status','state','진행 상태'))};
+ const rawType=pick('type','inquiryType','kind','문의유형','문의 유형','category');
+ return {id,type:normalizeType(rawType),rawType:String(rawType),name:String(pick('name','customerName','이름','성명')),company:String(pick('company','brand','회사_브랜드명','회사명','회사 / 브랜드명')),email:String(pick('email','이메일')),phone:String(pick('phone','tel','contact','연락처','전화번호')),subject:String(pick('subject','title','문의제목','문의 제목','제목')),message:String(pick('message','content','body','문의내용','문의 내용','내용')),createdAt:pick('createdAt','submittedAt','timestamp','date','접수일'),status:normalizeStatus(pick('status','state','진행 상태'))};
 }
 function safeCount(type){return records.filter(x=>x.type===type).length;}
 function filteredRecords(){
@@ -135,6 +162,7 @@ function renderInquiryDetail(host,item){
  const head=make('div',null,'inbox-detail-head');head.append(statusTag(item.status),make('span',item.type,'inbox-type'),adminButton('닫기',()=>{inbox.selected=null;renderInquiryDetail(host,null);},'text-button'));
  const title=make('h2',item.subject||'(제목 없음)');const details=make('dl',null,'inbox-detail-fields');
  for(const [label,value] of [['보낸 사람',item.name],['회사 / 브랜드',item.company],['이메일',item.email],['연락처',item.phone],['접수 일시',asDate(item.createdAt)],['접수번호',item.id]])details.append(infoField(label,value));
+ if(item.type===UNKNOWN_TYPE)details.append(infoField('기존 문의 유형',item.rawType||'미등록'));
  const body=make('div',item.message||'(문의 내용 없음)','inbox-message');const actions=make('div',null,'inbox-actions');
  const feedback=make('p',null,'note');feedback.setAttribute('role','status');
  for(const [status,label] of Object.entries(STATE_LABEL)){
@@ -146,7 +174,21 @@ function renderInquiryDetail(host,item){
    },'button small'+(item.status===status?' primary':''));
    b.disabled=item.status===status;actions.append(b);
  }
- host.append(head,title,details,make('h3','문의 내용'),body,make('h3','진행 상태'),actions,feedback);
+ const categoryEditor=make('div',null,'inbox-category-editor');
+ const categorySelect=make('select');categorySelect.setAttribute('aria-label','문의 유형 수정');
+ for(const t of [UNKNOWN_TYPE,...TYPE_LIST]){const option=make('option',t);option.value=t;option.disabled=t===UNKNOWN_TYPE;categorySelect.append(option);}
+ categorySelect.value=item.type;
+ const categoryFeedback=make('p',null,'note');categoryFeedback.setAttribute('role','status');
+ const saveType=adminButton('분류 저장',async()=>{
+   const type=categorySelect.value;
+   if(permission!=='ready'||!TYPE_LIST.includes(type)||type===item.type)return;
+   categorySelect.disabled=true;saveType.disabled=true;categoryFeedback.textContent='저장 중…';
+   try{await updateDoc(doc(db,'inquiries',item.id),{type});categoryFeedback.textContent='분류가 저장되었습니다.';}
+   catch(e){categoryFeedback.textContent='분류 저장 실패 ('+(e?.code||'unknown')+')';categorySelect.disabled=false;saveType.disabled=false;}
+ });
+ saveType.disabled=true;categorySelect.addEventListener('change',()=>{saveType.disabled=categorySelect.value===item.type||!TYPE_LIST.includes(categorySelect.value);});
+ categoryEditor.append(categorySelect,saveType);
+ host.append(head,title,details,make('h3','문의 내용'),body,make('h3','문의 유형'),categoryEditor,categoryFeedback,make('h3','진행 상태'),actions,feedback);
 }
 function applyOverview() {
   const metrics=q('.metrics'); if(!metrics)return;
@@ -157,7 +199,8 @@ function applyOverview() {
     permission==='ready' && visitsState==='loaded' ? visits.filter(v=>v.date===todayKst()).length : null,
     permission==='ready' && inquiriesState==='loaded' ? safeCount('브이슈머 문의') : null,
     permission==='ready' && inquiriesState==='loaded' ? safeCount('입점제안') : null,
-    permission==='ready' && inquiriesState==='loaded' ? safeCount('일반 문의') : null
+    permission==='ready' && inquiriesState==='loaded' ? safeCount('일반 문의') : null,
+    permission==='ready' && inquiriesState==='loaded' ? safeCount(UNKNOWN_TYPE) : null
   ];
   values.forEach((value,i)=>{
     const number=cards[i]?.querySelector('strong');
@@ -165,7 +208,13 @@ function applyOverview() {
     // Unauthenticated Firestore must not erase independently loaded GitHub totals.
     if(i === 0 && value==null) return;
     number.textContent=value==null?'—':value.toLocaleString('ko-KR');
+    if(cards[i].dataset.inquiryKind){
+      const label=TYPE_ROUTE[cards[i].dataset.inquiryKind];
+      cards[i].setAttribute('aria-label',label+' '+(value==null?'목록':value.toLocaleString('ko-KR')+'건')+' 보기');
+    }
   });
+  const unknownCard=metrics.querySelector('[data-inquiry-kind="unclassified"]');
+  if(unknownCard){unknownCard.hidden=!(values[4]>0);metrics.classList.toggle('has-unclassified',!unknownCard.hidden);}
   refreshAnalytics();
   q('#fb-admin-auth')?.remove();
   const panel=q('#adminRecentInquiries')?.closest('.panel');
@@ -187,8 +236,8 @@ function applyOverview() {
     const link=make('button','문의 보기 →','text-button');
     link.type='button';
     link.addEventListener('click',()=>{
-      inbox.selected=item.id;inbox.type='all';inbox.status='all';inbox.range='all';inbox.search='';inbox.page=1;
-      location.hash='inquiries';
+      pendingInquiry=item.id;
+      location.hash=inquiryHash(item.type);
     });
     row.append(copy,link);host.append(row);
   }
@@ -205,15 +254,24 @@ function applyInquiries(){
  slot.dataset.inboxSignature=signature;slot.replaceChildren();
  if(permission!=='ready'){appendInquiryAccess(slot);return;}
  if(inquiriesState!=='loaded'){appendInquiryAccess(slot);return;}
- const counts={all:records.length,new:records.filter(x=>x.status==='new').length,reviewing:records.filter(x=>x.status==='reviewing').length,done:records.filter(x=>x.status==='done').length};
+ const group=records.filter(x=>inbox.type==='all'||x.type===inbox.type);
+ const counts={all:group.length,new:group.filter(x=>x.status==='new').length,reviewing:group.filter(x=>x.status==='reviewing').length,done:group.filter(x=>x.status==='done').length};
  const summary=make('div',null,'inbox-metrics');
+ const categories=make('nav',null,'inbox-category-tabs');categories.setAttribute('aria-label','문의 유형별 목록');
+ const tabTypes=['all',...TYPE_LIST,...((safeCount(UNKNOWN_TYPE)>0||inbox.type===UNKNOWN_TYPE)?[UNKNOWN_TYPE]:[])];
+ for(const t of tabTypes){
+   const tab=make('a',null,'inbox-category-tab');tab.href=inquiryHash(t);
+   const count=t==='all'?records.length:safeCount(t);
+   tab.append(make('span',t==='all'?'전체 문의':t),make('strong',count.toLocaleString('ko-KR')));
+   if(t===inbox.type)tab.setAttribute('aria-current','page');
+   tab.addEventListener('click',event=>{event.preventDefault();openInquiryType(t);});
+   categories.append(tab);
+ }
  const filters=make('div',null,'inbox-filters');
  const search=make('input');search.type='search';search.placeholder='이름, 회사, 이메일, 제목, 문의 내용 검색';search.value=inbox.search;search.setAttribute('aria-label','문의 검색');
- const type=make('select');type.setAttribute('aria-label','문의 유형');
  const status=make('select');status.setAttribute('aria-label','처리 상태');
  const range=make('select');range.setAttribute('aria-label','접수 기간');
  function options(select,data,selected){for(const [v,label] of data){const o=make('option',label);o.value=v;select.append(o);}select.value=selected;}
- options(type,[['all','전체 유형'],...TYPE_LIST.map(t=>[t,t+' ('+safeCount(t)+')'])],inbox.type);
  options(status,[['all','전체 상태'],...Object.entries(STATE_LABEL)],inbox.status);
  options(range,[['all','전체 기간'],['today','오늘'],['7','최근 7일'],['30','최근 30일']],inbox.range);
  const tableArea=make('div',null,'inbox-table-area'),detail=make('aside',null,'inbox-detail');detail.setAttribute('aria-label','문의 상세');
@@ -224,7 +282,7 @@ function applyInquiries(){
    const visible=matching.slice((inbox.page-1)*pageSize,inbox.page*pageSize);
    if(!inbox.selected||!visible.some(x=>x.id===inbox.selected))inbox.selected=visible[0]?.id||null;
    tableArea.replaceChildren();
-   const bar=make('div',null,'inbox-list-heading');bar.append(make('strong','문의 '+matching.length.toLocaleString('ko-KR')+'건'),make('span','최신 접수순'));
+   const bar=make('div',null,'inbox-list-heading');bar.append(make('strong',(inbox.type==='all'?'전체 문의':inbox.type)+' '+matching.length.toLocaleString('ko-KR')+'건'),make('span','최신 접수순'));
    tableArea.append(bar);
    if(!matching.length){tableArea.append(make('p',records.length?'조건에 맞는 문의가 없습니다.':'접수된 문의가 없습니다.','inbox-empty'));}
    else{
@@ -244,11 +302,11 @@ function applyInquiries(){
  for(const [state,label] of [['all','전체 문의'],['new','신규 문의'],['reviewing','확인 중'],['done','처리 완료']]){
    const card=adminButton('',()=>{inbox.status=state;status.value=state;inbox.page=1;inbox.selected=null;renderList();},'inbox-metric');card.dataset.state=state;card.append(make('span',label),make('strong',counts[state].toLocaleString('ko-KR')));summary.append(card);
  }
- const reset=adminButton('초기화',()=>{inbox.search='';inbox.type='all';inbox.status='all';inbox.range='all';inbox.selected=null;inbox.page=1;search.value='';type.value=status.value=range.value='all';renderList();});
- for(const [control,key] of [[search,'search'],[type,'type'],[status,'status'],[range,'range']])control.addEventListener(control===search?'input':'change',()=>{inbox[key]=control.value;inbox.page=1;inbox.selected=null;renderList();});
- filters.append(search,type,status,range,reset);
+ const reset=adminButton('검색 초기화',()=>{inbox.search='';inbox.status='all';inbox.range='all';inbox.selected=null;inbox.page=1;search.value='';status.value=range.value='all';renderList();});
+ for(const [control,key] of [[search,'search'],[status,'status'],[range,'range']])control.addEventListener(control===search?'input':'change',()=>{inbox[key]=control.value;inbox.page=1;inbox.selected=null;renderList();});
+ filters.append(search,status,range,reset);
  const health=make('div',null,'inbox-health');health.append(make('p',(inquiryCached?'오프라인 · 마지막 조회 기록':'Firebase 연결됨 · 실시간 문의 수신')+' · '+(inquirySyncAt?inquirySyncAt.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'확인 중'),inquiryCached?'connection-health':'connection-health ok'),adminButton('새로고침',()=>location.reload()));
- slot.append(health,summary,filters,section);renderList();
+ slot.append(health,categories,summary,filters,section);renderList();
 }
 function applySettingsDiagnostics(){
   const host=q('#viewContent');if(!host)return;
@@ -278,7 +336,8 @@ function applySettingsDiagnostics(){
   inner.append(note);box.append(inner);host.prepend(box);
 }
 function refresh() {
-  const view=window.location.hash.slice(1)||currentView;
+  syncInquiryRoute();
+  const view=window.location.hash.slice(1).split('?')[0]||currentView;
   currentView=view;
   updateAccountButton();
   const inquiryBadge=q('#inquiryNavCount');if(inquiryBadge){inquiryBadge.hidden=permission!=='ready'||inquiriesState!=='loaded';inquiryBadge.textContent=records.filter(x=>x.status==='new').length.toLocaleString('ko-KR');}
