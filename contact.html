@@ -124,7 +124,7 @@
       </div>
 
       <div class="contact-panel reveal">
-        <form class="contact-form" action="https://formsubmit.co/info@myv.co.kr" method="POST">
+        <form class="contact-form" method="POST" onsubmit="event.preventDefault()">
           <input type="hidden" name="_subject" value="[MYV 홈페이지] 새로운 문의가 접수되었습니다." />
           <input type="hidden" name="_template" value="table" />
           <input type="hidden" name="_captcha" value="false" />
@@ -185,7 +185,9 @@
             <span>문의 처리를 위한 개인정보 수집 및 이용에 동의합니다. <a href="./privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침 보기 ↗</a></span>
           </label>
 
-          <button class="contact-submit" type="submit">문의 보내기 <span>→</span></button>
+          <button class="contact-submit" type="submit" disabled>문의 보내기 <span>→</span></button>
+          <p id="inquiryReceipt" role="status" aria-live="polite">문의 접수 시스템에 연결하고 있습니다…</p>
+          <noscript>온라인 문의 접수에는 자바스크립트가 필요합니다. info@myv.co.kr로 문의해 주세요.</noscript>
         </form>
       </div>
     </div>
@@ -260,7 +262,7 @@
     }
   })();
 </script>
-<script type="module" src="./firebase-contact.js?v=20261215-ops1"></script>
+<script type="module" src="./firebase-contact.js?v=20261215-inbox3" onerror="document.getElementById('inquiryReceipt').textContent='문의 접수 시스템에 연결하지 못했습니다. 새로고침하거나 info@myv.co.kr로 문의해 주세요.'"></script>
 <script type="module" src="./firebase-visits.js?v=20261117-analyticsdiag02"></script>
 </body>
 </html>
