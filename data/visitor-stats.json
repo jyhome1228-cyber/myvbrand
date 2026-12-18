@@ -2,23 +2,27 @@
   "metric": "daily_browser_visits",
   "source": "Firebase Firestore / visits",
   "connected": true,
-  "asOf": "2026-12-18T21:52:06.774094+09:00",
+  "asOf": "2026-12-19T03:09:41.019102+09:00",
   "today": {
+    "date": "2026-12-19",
+    "views": 2
+  },
+  "yesterday": {
     "date": "2026-12-18",
     "views": 7
   },
-  "yesterday": {
+  "twoDaysAgo": {
     "date": "2026-12-17",
     "views": 12
   },
-  "twoDaysAgo": {
-    "date": "2026-12-16",
-    "views": 10
-  },
   "weekStart": "2026-12-14",
-  "week": 46,
-  "month": 154,
+  "week": 48,
+  "month": 156,
   "days": [
+    {
+      "date": "2026-12-19",
+      "views": 2
+    },
     {
       "date": "2026-12-18",
       "views": 7
@@ -134,10 +138,6 @@
     {
       "date": "2026-11-20",
       "views": 7
-    },
-    {
-      "date": "2026-11-19",
-      "views": 2
     }
   ],
   "sources": [
@@ -161,11 +161,11 @@
   "pages": [
     {
       "path": "/",
-      "views": 149
+      "views": 148
     },
     {
       "path": "/news.html",
-      "views": 44
+      "views": 45
     },
     {
       "path": "/contact.html",
