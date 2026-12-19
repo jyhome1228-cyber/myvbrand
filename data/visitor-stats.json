@@ -2,10 +2,10 @@
   "metric": "daily_browser_visits",
   "source": "Firebase Firestore / visits",
   "connected": true,
-  "asOf": "2026-12-19T16:58:15.028399+09:00",
+  "asOf": "2026-12-19T23:15:05.402684+09:00",
   "today": {
     "date": "2026-12-19",
-    "views": 3
+    "views": 4
   },
   "yesterday": {
     "date": "2026-12-18",
@@ -16,12 +16,12 @@
     "views": 12
   },
   "weekStart": "2026-12-14",
-  "week": 49,
-  "month": 157,
+  "week": 50,
+  "month": 158,
   "days": [
     {
       "date": "2026-12-19",
-      "views": 3
+      "views": 4
     },
     {
       "date": "2026-12-18",
@@ -143,7 +143,7 @@
   "sources": [
     {
       "source": "direct",
-      "views": 208
+      "views": 209
     },
     {
       "source": "www.myv.co.kr",
@@ -165,7 +165,7 @@
     },
     {
       "path": "/news.html",
-      "views": 45
+      "views": 46
     },
     {
       "path": "/contact.html",
@@ -183,12 +183,12 @@
   "devices": [
     {
       "device": "desktop",
-      "views": 216
+      "views": 217
     },
     {
       "device": "mobile",
       "views": 6
     }
   ],
-  "observedRecords30d": 222
+  "observedRecords30d": 223
 }
