@@ -2,7 +2,7 @@
   "metric": "daily_browser_visits",
   "source": "Firebase Firestore / visits",
   "connected": true,
-  "asOf": "2026-12-19T10:21:21.888394+09:00",
+  "asOf": "2026-12-19T16:58:15.028399+09:00",
   "today": {
     "date": "2026-12-19",
     "views": 3
